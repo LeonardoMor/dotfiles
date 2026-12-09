@@ -1132,8 +1132,9 @@ case $* in
     'signin --account my --raw')
         [[ ! $FAIL_SIGNIN && ( ! $FIRST_TIME || -f $HOME/.fixture-op-added ) ]] || exit 1
         if [[ $APP_SIGNIN ]]; then touch "$HOME/.fixture-app-unlocked"; else printf fixture-session; fi ;;
-    'account list --format=json') if [[ $FIRST_TIME ]]; then printf '[]'; else printf '[{"shorthand":"my"}]'; fi ;;
+    'account list --format=json') if [[ $FIRST_TIME && ! -f $HOME/.fixture-op-added ]]; then printf '[]'; else printf '[{"shorthand":"my"}]'; fi ;;
     'account add --shorthand my --address my.1password.com --email leomc145@gmail.com --signin --raw')
+        if [[ $PARTIAL_ADD ]]; then touch "$HOME/.fixture-op-added"; exit 1; fi
         [[ $# == 10 && -t 0 && ! $FAIL_ADD ]] && touch "$HOME/.fixture-op-added" && printf fixture-session ;;
     'account add --shorthand cisco --signin --raw') [[ $# == 6 && -t 0 ]] && printf fixture-session ;;
     'read --account cisco op://Employee/workKey/add more/email') active && printf 'work@example.invalid' ;;
@@ -1248,6 +1249,7 @@ esac
                     "FAIL_OP": "1" if "op" in failing_commands else "",
                     "FAIL_SIGNIN": "1" if "signin" in failing_commands else "",
                     "FAIL_ADD": "1" if "add" in failing_commands else "",
+                    "PARTIAL_ADD": "1" if "partial-add" in failing_commands else "",
                     "FAIL_READ": "1" if "read" in failing_commands else "",
                     "FIXTURE_LOG": str(log),
                     "FIXTURE_PUBLIC_KEY": "ssh-ed25519 fixture-public",
@@ -1375,6 +1377,13 @@ esac
                 'op read --account cisco op://Employee/workKey/add more/email'])
             self.assertNotIn('fixture-session', config + result.stdout + result.stderr)
 
+    def test_partial_account_add_retries_signin_without_duplicate_enrollment(self) -> None:
+        result, commands = self.run_bootstrap('cachyos', ('partial-add',), first_time_account=True, real_identity=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(1, sum(c.startswith('op account add ') for c in commands))
+        self.assertIn('op signin --account my --raw', commands)
+        self.assertEqual(1, commands.count('after-hook'))
+
     def test_unavailable_onepassword_fails_closed(self) -> None:
         for failure in ("op", "add", "signin", "verify", "read"):
             with self.subTest(failure=failure):
@@ -1382,6 +1391,9 @@ esac
                 self.assertNotEqual(0, result.returncode)
                 self.assertIn("1Password", result.stdout + result.stderr)
                 self.assertNotIn("after-hook", commands)
+                if failure in ('add', 'signin'):
+                    prefix = 'op account add ' if failure == 'add' else 'op signin '
+                    self.assertEqual(3, sum(c.startswith(prefix) for c in commands))
                 if failure == "signin":
                     self.assertFalse(any(c.startswith('op account add ') for c in commands))
 
