@@ -4,7 +4,7 @@ This repository reproduces the intended Infinity workstation experience from a m
 
 ## Bootstrap
 
-1Password must be available for interactive authentication. On a fresh machine, bootstrap prompts to add and sign in to the account before deployment. Required secret-backed configuration fails closed when authentication is unavailable.
+On personal CachyOS, Git uses `Leonardo Mora Castro <leomc145@gmail.com>`. First-time 1Password enrollment supplies `my.1password.com` and `leomc145@gmail.com`; you do not enter the name, email, or sign-in address. Enter the Secret Key, password, or verification code only at 1Password's interactive prompt. Bootstrap must read the personal public signing key before applying dotfiles. Work-host enrollment and identity are unchanged.
 
 Run as the intended user with sudo access. Bootstrap reads `BRANCH` from the environment and defaults to `master`. For a VM test, set `BRANCH` to the reviewed candidate branch before fetching the script so the script and Chezmoi source come from the same branch. Verify the candidate commit; testing `master` does not test an unmerged change.
 

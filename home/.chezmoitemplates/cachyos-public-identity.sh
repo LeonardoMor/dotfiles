@@ -12,7 +12,7 @@ if ! op whoami --account "$account" >/dev/null 2>&1; then
     fi
     if [[ ${accounts//[[:space:]]/} == '[]' ]]; then
         printf 'Adding the 1Password account for shorthand %s\n' "$account" >&2
-        OP_SESSION=$(op account add --shorthand "$account" --signin --raw </dev/tty) || fail 'account sign-in failed'
+        OP_SESSION=$(op account add --shorthand "$account" "${@:4}" --signin --raw </dev/tty) || fail 'account sign-in failed'
     else
         OP_SESSION=$(op signin --account "$account" --raw </dev/tty) || fail "sign in to or configure the '$account' account"
     fi

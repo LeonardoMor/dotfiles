@@ -42,7 +42,12 @@ command = "bash"
 args = [{{ $identityLookup | quote }}]
 {{ end -}}
 {{ $workHost := "LMORACAS-M-D6L6" -}}
-{{- $name := promptStringOnce . "name" "Full name" -}}
+{{ $work := eq .chezmoi.hostname $workHost -}}
+{{ $personalCachyOS := and (eq $osid "linux-cachyos") (not $work) -}}
+{{ $name := "Leonardo Mora Castro" -}}
+{{ if not $personalCachyOS -}}
+{{   $name = promptStringOnce . "name" "Full name" -}}
+{{ end -}}
 {{- $monitorProfile := "none" -}}
 {{ if eq .chezmoi.os "linux" -}}
 {{-   $monitorProfile = promptChoice "External monitor profile" (list "none" "alienware" "asus-vg248") -}}
@@ -57,12 +62,15 @@ name = {{ $name | quote }}
 vaultsDir = {{ joinPath .chezmoi.homeDir "Projects" | quote }}
 monitorProfile = {{ $monitorProfile | quote }}
 monitorModel = {{ $monitorModel | quote }}
-{{ if eq $osid "linux-cachyos" -}}
-{{ $work := eq .chezmoi.hostname $workHost -}}
-{{ $account := ternary "cisco" "my" $work -}}
-identityAccount = {{ $account | quote }}
-email = {{ output "bash" $identityLookup $account (ternary "op://Employee/workKey/add more/email" "op://Private/personal_id_ed25519/add more/email" $work) "enroll" | quote }}
-{{ else if eq .chezmoi.hostname $workHost -}}
+{{ if $personalCachyOS -}}
+{{ $email := "leomc145@gmail.com" -}}
+{{ $_ := output "bash" $identityLookup "my" "op://Private/personal_id_ed25519/public key" "enroll" "--address" "my.1password.com" "--email" $email -}}
+identityAccount = "my"
+email = {{ $email | quote }}
+{{ else if eq $osid "linux-cachyos" -}}
+identityAccount = "cisco"
+email = {{ output "bash" $identityLookup "cisco" "op://Employee/workKey/add more/email" "enroll" | quote }}
+{{ else if $work -}}
 email = {{ onepasswordRead "op://Employee/workKey/add more/email" "cisco" | quote }}
 {{ else -}}
 email = {{ onepasswordRead "op://Private/personal_id_ed25519/add more/email" "my" | quote }}

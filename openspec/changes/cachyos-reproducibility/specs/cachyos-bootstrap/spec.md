@@ -58,6 +58,13 @@ Bootstrap SHALL NOT expose, persist, or substitute secret values, and a required
 - **AND** it verifies the authenticated session before Chezmoi apply
 - **AND** account-addition or authentication failure stops bootstrap without exposing credentials
 
+#### Scenario: Personal CachyOS identity and first enrollment
+- **WHEN** a personal CachyOS machine initializes without a supplied name, email, or sign-in address
+- **THEN** Git uses `Leonardo Mora Castro <leomc145@gmail.com>` without prompting for those values
+- **AND** first enrollment of `my` passes `--address my.1password.com --email leomc145@gmail.com` to `op account add`; only 1Password prompts for secrets
+- **AND** init must read the personal public signing key from the authenticated `my` account before apply; a failed read aborts init
+- **AND** the work host retains its own name prompt, `cisco` enrollment and work email lookup, without personal enrollment arguments
+
 ### Requirement: Infinity remains read-only
 No operation in this change SHALL apply configuration, mutate packages, alter services, or change credentials on Infinity.
 

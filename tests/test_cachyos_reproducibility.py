@@ -1128,14 +1128,15 @@ class BootstrapTest(unittest.TestCase):
 active() { [[ $APP_AUTH || -f $HOME/.fixture-app-unlocked || $OP_SESSION == fixture-session ]]; }
 case $* in
     whoami) exit 0 ;; # The wrong account is already signed in.
-    'whoami --account my') active && [[ ! $FAIL_VERIFY ]] ;;
+    'whoami --account my'|'whoami --account cisco') active && [[ ! $FAIL_VERIFY ]] ;;
     'signin --account my --raw')
         [[ ! $FAIL_SIGNIN && ( ! $FIRST_TIME || -f $HOME/.fixture-op-added ) ]] || exit 1
         if [[ $APP_SIGNIN ]]; then touch "$HOME/.fixture-app-unlocked"; else printf fixture-session; fi ;;
     'account list --format=json') if [[ $FIRST_TIME ]]; then printf '[]'; else printf '[{"shorthand":"my"}]'; fi ;;
-    'account add --shorthand my --signin --raw') touch "$HOME/.fixture-op-added" && printf fixture-session ;;
-    'read --account my op://Private/personal_id_ed25519/add more/email')
-        active && printf 'fixture@example.invalid\\n' ;;
+    'account add --shorthand my --address my.1password.com --email leomc145@gmail.com --signin --raw')
+        [[ $# == 10 && -t 0 && ! $FAIL_ADD ]] && touch "$HOME/.fixture-op-added" && printf fixture-session ;;
+    'account add --shorthand cisco --signin --raw') [[ $# == 6 && -t 0 ]] && printf fixture-session ;;
+    'read --account cisco op://Employee/workKey/add more/email') active && printf 'work@example.invalid' ;;
     'read --account my op://Private/personal_id_ed25519/public key')
         active && [[ ! $FAIL_READ ]] && printf '%s\\n' "${FIXTURE_PUBLIC_KEY:?}" ;;
     *) exit 99 ;;
@@ -1198,7 +1199,7 @@ esac
                 (bin_dir / 'chezmoi').write_text(
                     f'#!/bin/bash\nprintf "chezmoi %s\\n" "$*" >>{log}\n'
                     f'exec chezmoi-real --no-tty --source {source} --use-builtin-git=true init --apply '
-                    "--promptString 'Full name=Fixture' --promptChoice 'External monitor profile=none'\n")
+                    "--promptChoice 'External monitor profile=none' </dev/null\n")
                 (fixture / 'home').mkdir()
 
             installer = fixture / "declarch-installer.sh"
@@ -1246,6 +1247,7 @@ esac
                     "FAIL_VERIFY": "1" if "verify" in failing_commands else "",
                     "FAIL_OP": "1" if "op" in failing_commands else "",
                     "FAIL_SIGNIN": "1" if "signin" in failing_commands else "",
+                    "FAIL_ADD": "1" if "add" in failing_commands else "",
                     "FAIL_READ": "1" if "read" in failing_commands else "",
                     "FIXTURE_LOG": str(log),
                     "FIXTURE_PUBLIC_KEY": "ssh-ed25519 fixture-public",
@@ -1281,14 +1283,18 @@ esac
                 self.assertNotIn("fixture-session", result.stdout + result.stderr + "\n".join(commands))
                 dest = fixture / 'home'
                 config = dest / '.config/chezmoi/chezmoi.toml'
-                if set(failing_commands).intersection(('op', 'signin', 'verify')):
+                if set(failing_commands).intersection(('op', 'add', 'signin', 'verify', 'read')):
                     self.assertFalse(config.exists(), 'authentication must fail during init, before apply')
                 self.assertEqual(result.returncode == 0, (dest / '.ssh/authorized_keys').exists())
                 if result.returncode == 0:
                     self.assertNotIn('fixture-session', config.read_text())
                     self.assertEqual('ssh-ed25519 fixture-public', (dest / '.ssh/authorized_keys').read_text().strip())
-                    self.assertIn('fixture@example.invalid ssh-ed25519 fixture-public', (dest / '.config/git/allowed_signers').read_text())
-                    self.assertIn('ssh-ed25519 fixture-public', (dest / '.config/git/config').read_text())
+                    self.assertEqual('leomc145@gmail.com ssh-ed25519 fixture-public', (dest / '.config/git/allowed_signers').read_text().strip())
+                    for field, expected in [('name', 'Leonardo Mora Castro'), ('email', 'leomc145@gmail.com'),
+                                            ('signingkey', 'ssh-ed25519 fixture-public')]:
+                        self.assertEqual(expected, subprocess.check_output([
+                            'git', 'config', '--file', dest / '.config/git/config', '--get', f'user.{field}',
+                        ], text=True).strip())
                     subprocess.run(sandbox_command(fixture, [str(bin_dir / 'chezmoi-real'), '--source', str(fixture / 'source'), 'apply'], {
                         'HOME': str(dest), 'PATH': f'{bin_dir}:/usr/bin', 'FIXTURE_PUBLIC_KEY': 'ssh-ed25519 rotated', 'APP_AUTH': '1',
                     }), check=True, capture_output=True, timeout=15)
@@ -1336,25 +1342,54 @@ esac
         result, commands = self.run_bootstrap("cachyos", first_time_account=True, real_identity=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("op signin --account my --raw", commands)
-        self.assertIn("op account add --shorthand my --signin --raw", commands)
+        self.assertIn("op account add --shorthand my --address my.1password.com --email leomc145@gmail.com --signin --raw", commands)
         self.assertEqual(4, commands.count("op whoami --account my"))
         self.assertIn("after-hook", commands)
 
+    def test_work_host_init_keeps_work_enrollment_and_identity(self) -> None:
+        import tomllib
+
+        chezmoi = os.getenv('CHEZMOI_BIN') or shutil.which('chezmoi')
+        if not chezmoi:
+            self.skipTest('chezmoi required for the work init fixture')
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            (fixture / 'etc').mkdir()
+            (fixture / 'etc/os-release').write_text('ID=cachyos\n')
+            shutil.copy2(chezmoi, fixture / 'chezmoi')
+            self.write_guest_op(fixture / 'op')
+            log = fixture / 'calls'
+            init = sandbox_command(fixture, ['--unshare-uts', '--hostname', 'LMORACAS-M-D6L6',
+                'chezmoi', '--no-tty', '--source', '/repo', '--use-builtin-git=true', 'init',
+                '--promptString', 'Full name=Work Fixture', '--promptChoice', 'External monitor profile=none'],
+                {'HOME': directory, 'PATH': f'{fixture}:/usr/bin', 'FIRST_TIME': '1', 'FIXTURE_LOG': str(log)})
+            result = subprocess.run(['script', '--quiet', '--return', '--command', shlex.join(init), '/dev/null'],
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            config = (fixture / '.config/chezmoi/chezmoi.toml').read_text()
+            data = tomllib.loads(config)['data']
+            self.assertEqual((data['name'], data['email'], data['identityAccount']),
+                             ('Work Fixture', 'work@example.invalid', 'cisco'))
+            self.assertEqual(log.read_text().splitlines(), ['op whoami --account cisco', 'op account list --format=json',
+                'op account add --shorthand cisco --signin --raw', 'op whoami --account cisco',
+                'op read --account cisco op://Employee/workKey/add more/email'])
+            self.assertNotIn('fixture-session', config + result.stdout + result.stderr)
+
     def test_unavailable_onepassword_fails_closed(self) -> None:
-        for failure in ("op", "signin", "verify", "read"):
+        for failure in ("op", "add", "signin", "verify", "read"):
             with self.subTest(failure=failure):
-                result, commands = self.run_bootstrap("cachyos", (failure,), real_identity=True)
+                result, commands = self.run_bootstrap("cachyos", (failure,), first_time_account=failure == 'add', real_identity=True)
                 self.assertNotEqual(0, result.returncode)
                 self.assertIn("1Password", result.stdout + result.stderr)
                 self.assertNotIn("after-hook", commands)
                 if failure == "signin":
-                    self.assertNotIn("op account add --shorthand my --signin --raw", commands)
+                    self.assertFalse(any(c.startswith('op account add ') for c in commands))
 
     def test_app_unlock_is_verified_without_a_manual_token(self) -> None:
         result, commands = self.run_bootstrap("cachyos", real_identity=True, app_signin=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual(1, commands.count("op signin --account my --raw"))
-        self.assertNotIn("op account add --shorthand my --signin --raw", commands)
+        self.assertFalse(any(c.startswith('op account add ') for c in commands))
 
     def test_apply_failure_is_propagated(self) -> None:
         result, commands = self.run_bootstrap("cachyos", ("chezmoi",))
