@@ -62,6 +62,7 @@ Bootstrap SHALL NOT expose, persist, or substitute secret values, and a required
 - **WHEN** a personal CachyOS machine initializes without a supplied name, email, or sign-in address
 - **THEN** Git uses `Leonardo Mora Castro <leomc145@gmail.com>` without prompting for those values
 - **AND** first enrollment of `my` passes `--address my.1password.com --email leomc145@gmail.com` to `op account add`; only 1Password prompts for secrets
+- **AND** personal sign-in, session verification, and public-key reads select `--account my.1password.com`; work-account selection is unchanged
 - **AND** init must read the personal public signing key from the authenticated `my` account before apply; a failed read aborts init
 - **AND** the work host retains its own name prompt, `cisco` enrollment and work email lookup, without personal enrollment arguments
 

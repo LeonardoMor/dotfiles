@@ -1128,8 +1128,8 @@ class BootstrapTest(unittest.TestCase):
 active() { [[ $APP_AUTH || -f $HOME/.fixture-app-unlocked || $OP_SESSION == fixture-session ]]; }
 case $* in
     whoami) exit 0 ;; # The wrong account is already signed in.
-    'whoami --account my'|'whoami --account cisco') active && [[ ! $FAIL_VERIFY ]] ;;
-    'signin --account my --raw')
+    'whoami --account my.1password.com'|'whoami --account cisco') active && [[ ! $FAIL_VERIFY ]] ;;
+    'signin --account my.1password.com --raw')
         [[ ${OP_SESSION:-} != fixture-invalid-session ]] || exit 1
         [[ ! $FAIL_SIGNIN && ( ! $FIRST_TIME || -f $HOME/.fixture-op-added ) ]] || exit 1
         if [[ $APP_SIGNIN ]]; then touch "$HOME/.fixture-app-unlocked"; else printf fixture-session; fi ;;
@@ -1140,7 +1140,7 @@ case $* in
         [[ $# == 10 && -t 0 && ! $FAIL_ADD ]] && touch "$HOME/.fixture-op-added" && printf fixture-session ;;
     'account add --shorthand cisco --signin --raw') [[ $# == 6 && -t 0 ]] && printf fixture-session ;;
     'read --account cisco op://Employee/workKey/add more/email') active && printf 'work@example.invalid' ;;
-    'read --account my op://Private/personal_id_ed25519/public key')
+    'read --account my.1password.com op://Private/personal_id_ed25519/public key')
         active && [[ ! $FAIL_READ ]] && printf '%s\\n' "${FIXTURE_PUBLIC_KEY:?}" ;;
     *) exit 99 ;;
 esac
@@ -1347,9 +1347,9 @@ esac
     def test_first_time_onepassword_account_is_added_and_verified(self) -> None:
         result, commands = self.run_bootstrap("cachyos", first_time_account=True, real_identity=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("op signin --account my --raw", commands)
+        self.assertIn("op signin --account my.1password.com --raw", commands)
         self.assertIn("op account add --shorthand my --address my.1password.com --email leomc145@gmail.com --signin --raw", commands)
-        self.assertEqual(4, commands.count("op whoami --account my"))
+        self.assertEqual(4, commands.count("op whoami --account my.1password.com"))
         self.assertIn("after-hook", commands)
 
     def test_work_host_init_keeps_work_enrollment_and_identity(self) -> None:
@@ -1385,8 +1385,8 @@ esac
         result, _ = self.run_bootstrap('cachyos', ('trace-op', 'invalid-session'), first_time_account=True, real_identity=True)
         output = result.stdout + result.stderr
         self.assertEqual(0, result.returncode, output)
-        self.assertIn('+ command op whoami --account my', output)
-        self.assertIn('+ command op signin --account my --raw', output)
+        self.assertIn('+ command op whoami --account my.1password.com', output)
+        self.assertIn('+ command op signin --account my.1password.com --raw', output)
         for token in ('fixture-session', 'fixture-invalid-session'):
             self.assertNotIn(token, output)
 
@@ -1402,7 +1402,7 @@ esac
         result, commands = self.run_bootstrap('cachyos', ('partial-add',), first_time_account=True, real_identity=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual(1, sum(c.startswith('op account add ') for c in commands))
-        self.assertIn('op signin --account my --raw', commands)
+        self.assertIn('op signin --account my.1password.com --raw', commands)
         self.assertEqual(1, commands.count('after-hook'))
 
     def test_unavailable_onepassword_fails_closed(self) -> None:
@@ -1421,7 +1421,7 @@ esac
     def test_app_unlock_is_verified_without_a_manual_token(self) -> None:
         result, commands = self.run_bootstrap("cachyos", real_identity=True, app_signin=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(1, commands.count("op signin --account my --raw"))
+        self.assertEqual(1, commands.count("op signin --account my.1password.com --raw"))
         self.assertFalse(any(c.startswith('op account add ') for c in commands))
 
     def test_apply_failure_is_propagated(self) -> None:
