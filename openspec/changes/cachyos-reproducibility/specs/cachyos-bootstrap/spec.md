@@ -56,7 +56,7 @@ Bootstrap SHALL NOT expose, persist, or substitute secret values, and a required
 - **WHEN** 1Password CLI is installed but has no configured account
 - **THEN** bootstrap interactively adds and signs in to the account
 - **AND** it verifies the authenticated session before Chezmoi apply
-- **AND** personal account enrollment or sign-in allows at most three interactive attempts per sign-in, rechecking account configuration after failed enrollment; exhaustion stops bootstrap before apply without exposing credentials
+- **AND** each personal authentication attempt includes enrollment or sign-in and account verification; an unverified session is discarded, and at most three attempts are allowed in total before bootstrap stops without applying dotfiles or exposing credentials
 
 #### Scenario: Personal CachyOS identity and first enrollment
 - **WHEN** a personal CachyOS machine initializes without a supplied name, email, or sign-in address

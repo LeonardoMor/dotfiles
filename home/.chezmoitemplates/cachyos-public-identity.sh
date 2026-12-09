@@ -20,14 +20,22 @@ if ! op whoami --account "$account" >/dev/null 2>&1; then
             auth=(signin --account "$account")
         fi
         printf '1Password: sign-in attempt %d of %d\n' "$attempt" "$tries" >&2
-        OP_SESSION=$(op "${auth[@]}" --raw </dev/tty) && break
-        status=$?
+        unset OP_SESSION
+        if OP_SESSION=$(op "${auth[@]}" --raw </dev/tty); then
+            # Desktop app sign-in may succeed without issuing a manual token.
+            [[ -z $OP_SESSION ]] || export OP_SESSION
+            op whoami --account "$account" >/dev/null && break
+            status=$?
+            reason='account verification failed'
+            unset OP_SESSION
+        else
+            status=$?
+            reason='account sign-in failed'
+        fi
         ((status < 128)) || exit "$status"
-        ((attempt < tries)) || fail 'account sign-in failed'
+        ((attempt < tries)) || fail "$reason"
+        printf '1Password: %s (exit %d); retrying\n' "$reason" "$status" >&2
     done
-    # The desktop app may authenticate without issuing a manual token.
-    [[ -z $OP_SESSION ]] || export OP_SESSION
-    op whoami --account "$account" >/dev/null || fail 'account verification failed'
 fi
 
 value=$(op read --account "$account" "$reference") || fail 'field lookup failed'
