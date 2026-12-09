@@ -1253,6 +1253,7 @@ esac
                     "FAIL_ADD": "1" if "add" in failing_commands else "",
                     "PARTIAL_ADD": "1" if "partial-add" in failing_commands else "",
                     "INVALID_ADD_SESSION": "1" if "invalid-session" in failing_commands else "",
+                    "CACHYOS_TRACE_OP_COMMANDS": "1" if "trace-op" in failing_commands else "",
                     "FAIL_READ": "1" if "read" in failing_commands else "",
                     "FIXTURE_LOG": str(log),
                     "FIXTURE_PUBLIC_KEY": "ssh-ed25519 fixture-public",
@@ -1379,6 +1380,15 @@ esac
                 'op account add --shorthand cisco --signin --raw', 'op whoami --account cisco',
                 'op read --account cisco op://Employee/workKey/add more/email'])
             self.assertNotIn('fixture-session', config + result.stdout + result.stderr)
+
+    def test_op_trace_shows_commands_without_session_values(self) -> None:
+        result, _ = self.run_bootstrap('cachyos', ('trace-op', 'invalid-session'), first_time_account=True, real_identity=True)
+        output = result.stdout + result.stderr
+        self.assertEqual(0, result.returncode, output)
+        self.assertIn('+ command op whoami --account my', output)
+        self.assertIn('+ command op signin --account my --raw', output)
+        for token in ('fixture-session', 'fixture-invalid-session'):
+            self.assertNotIn(token, output)
 
     def test_enrollment_success_with_unverified_session_retries(self) -> None:
         result, commands = self.run_bootstrap('cachyos', ('invalid-session',), first_time_account=True, real_identity=True)

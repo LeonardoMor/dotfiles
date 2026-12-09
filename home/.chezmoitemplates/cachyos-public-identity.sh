@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set +x
 
+# Trace only CLI arguments; tracing the caller would print raw session assignments.
+if [[ ${CACHYOS_TRACE_OP_COMMANDS:-} == 1 ]]; then
+    op() ( PS4='+ '; set -x; command op "$@" )
+fi
+
 fail() { printf '1Password: %s\n' "$1" >&2; exit 1; }
 
 account=$1
