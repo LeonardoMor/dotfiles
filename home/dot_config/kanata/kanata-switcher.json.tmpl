@@ -3,7 +3,7 @@
     "default": "base"
   },
   {
-    "class": "^(steam_app_\\d+)|(.*marvel.*)|(cyberpunk2077.exe)|(gamescope)$",
+    "class": "^(steam_app_\\d+)|(.*marvel.*)|(cyberpunk2077.exe)|({{ if eq .chezmoi.os "linux" }}.*gamescope.*{{ else }}gamescope{{ end }})$",
     "layer": "game"
   }
 ]

@@ -71,8 +71,14 @@ Real convergence from minimal CachyOS SHALL be considered verified only by an ex
 
 #### Scenario: Disposable acceptance is approved
 - **WHEN** explicit approval is given for end-to-end acceptance
-- **THEN** bootstrap runs on a disposable minimal-CachyOS machine
-- **AND** its resulting package, user-environment, and service state is compared with the specifications
+- **THEN** the tested commit’s `.bootstrap/bootstrap.sh` runs once on minimal CachyOS with no desktop installed, on its own verified disposable disk, not on the provider host or the installation ISO
+- **AND** evidence identifies the verified image, installed root, kernel, reboot from that disk, commit and bootstrap exit status
+- **AND** before any second apply, the installed tools and authored config are compared with the dated Infinity reference; desktop login and activation needed by those tools work with synthetic inputs and no production access
+
+#### Scenario: Verify convergence after successful deployment
+- **WHEN** the one-invocation bootstrap has already returned successfully
+- **THEN** an immediate verification-only apply produces no unexplained changes; it is not required to complete the first deployment
+- **AND** after reboot and graphical login the specified services have the intended ownership and activation states, including on-demand units
 
 #### Scenario: Disposable acceptance is not approved
 - **WHEN** the checkpoint pull request is prepared without an approved disposable acceptance run

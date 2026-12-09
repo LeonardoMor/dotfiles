@@ -1,1 +1,1 @@
-{{ onepasswordRead "op://Private/personal_id_ed25519/public key" "my" }}
+{{ if and (eq .osid "linux-cachyos") (hasKey . "identityAccount") }}{{ secret "my" "op://Private/personal_id_ed25519/public key" }}{{ else }}{{ onepasswordRead "op://Private/personal_id_ed25519/public key" "my" }}{{ end }}

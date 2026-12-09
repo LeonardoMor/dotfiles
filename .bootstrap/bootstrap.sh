@@ -39,6 +39,9 @@ trap cleanup EXIT INT TERM HUP QUIT
 source /etc/os-release || emit f 'Failed to read /etc/os-release' 1
 [[ ${ID:-} == cachyos ]] || emit f "Unsupported OS: ${ID:-unknown}; CachyOS is required" 1
 
+# Neither prerequisites nor apply hooks should inherit a caller's vault credentials.
+unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
+
 if ! is-installed paru; then
     emit i 'Installing paru from the CachyOS repository'
     sudo pacman --sync --refresh --sysupgrade --needed --noconfirm paru || emit f 'Failed to install paru' 1
@@ -67,16 +70,5 @@ fi
 for c in op chezmoi declarch; do
     is-installed "$c" || emit f "$c is unavailable after prerequisite installation" 1
 done
-
-if ! op whoami >/dev/null 2>&1; then
-    emit i 'Authenticating 1Password'
-    if ! OP_SESSION=$(op signin --raw </dev/tty); then
-        emit i 'Adding a 1Password account'
-        OP_SESSION=$(op account add --signin --raw </dev/tty) || emit f '1Password sign-in failed' 1
-    fi
-    [[ -n $OP_SESSION ]] || emit f '1Password returned an empty session token' 1
-    export OP_SESSION
-    op whoami >/dev/null 2>&1 || emit f '1Password sign-in failed' 1
-fi
 
 chezmoi init --apply --branch "${BRANCH:-master}" LeonardoMor </dev/tty || emit f 'Chezmoi deployment failed' 1

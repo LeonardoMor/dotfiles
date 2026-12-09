@@ -1,13 +1,7 @@
-{{- if eq .chezmoi.hostname "infinity" -}}
+{{- if eq .chezmoi.os "linux" -}}
 #!/usr/bin/env bash
 
-KEYBOARD="$(hyprctl -j devices | jq -r '.keyboards[] | select(.main == true) | .name')"
-
-hyprctl switchxkblayout "$KEYBOARD" next
-
-ACTIVE_KEYMAP="$(hyprctl -j devices | jq -r ".keyboards[] | select(.name == \"$KEYBOARD\") | .active_keymap")"
-
-dms ipc toast info "$ACTIVE_KEYMAP"
+hyprctl switchxkblayout current next
 {{ end -}}
 
 {{/*

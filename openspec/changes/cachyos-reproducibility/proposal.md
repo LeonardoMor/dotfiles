@@ -1,35 +1,26 @@
 ## Why
 
-The current bootstrap mixes package, desktop, service, generated-state, and historical cross-platform ownership, so a minimal CachyOS installation cannot be shown to converge to Infinity's intended user experience in one bootstrap run. This change establishes a single, testable CachyOS machine-class path while accounting for every maintained package declaration.
+Leonardo wants a fresh, minimal CachyOS machine with no desktop to become his Infinity workstation setup by running `.bootstrap/bootstrap.sh` once. The result is the tools and authored configuration available to the user at first login, not the ability to manage a later removal.
 
 ## What Changes
 
-- Make one bootstrap invocation finish the Chezmoi deployment; no follow-up `chezmoi apply` is required.
-- Replace the active Metapac package authority with selected Declarch modules containing 488 Arch, 6 npm, and 1 pipx declaration names; the sole deliberate omission from the current 489-name Arch source is unused Alacritty.
-- Keep package installation, desktop setup, and service activation under one explicit authority each; do not reproduce DMS-installed packages or package-hook shell orchestration in parallel.
-- Preserve stable authored CachyOS user configuration and let applications own generated state.
-- Apply the documented configuration-location rule per tool: centralize only when supported operating systems require different native destinations; do not add non-CachyOS behavior.
-- Remove the unused Alacritty configuration and package declaration.
-- Stop managing Discord and pavucontrol runtime-generated state.
-- Keep destructive package pruning, deployment, service mutation, and credential operations behind explicit approval.
-- Remove obsolete Metapac authority only after programmatic declaration parity and fixture validation.
+- Use Infinity's maintained tools and effective authored settings as the reference. Start with the reviewed `master` snapshot `9c8d85fe6d4e8882b0a1f7e5913d643f336efd70`; reconcile differences with read-only Infinity evidence. Git alone does not prove live parity.
+- Install the tools, deploy their configuration, and provide the desktop/session setup they need in that one invocation. Honor the actual hardware/host guards; a different hostname must still receive the shared workstation setup.
+- Verify the result on a clean installed guest. Do not require package removal, prune, package editing/commit/push, or production deployment to pass this fresh-install test.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `cachyos-bootstrap`: One-command, fail-closed bootstrap from minimal CachyOS through a completed Chezmoi deployment.
-- `cachyos-package-state`: Exact Declarch-backed package intent, non-destructive preview, approved reconciliation, and migration parity.
-- `cachyos-user-environment`: Stable authored shell, terminal, editor, desktop, theme, keybinding, and application configuration with explicit generated-state boundaries.
-- `cachyos-service-state`: CachyOS system and user service intent with native activation and approval boundaries.
+- `cachyos-bootstrap`: One fail-closed deployment from a no-desktop installation.
+- `cachyos-package-state`: Current workstation tools installed under the intended native managers.
+- `cachyos-user-environment`: Effective authored settings and native paths, excluding personal/generated state.
+- `cachyos-service-state`: Login, session and activation behavior needed by those tools and settings, without applying Infinity-only actions to another host.
 
 ### Modified Capabilities
 
-None. The repository has no existing OpenSpec capabilities.
+None.
 
 ## Impact
 
-- Affected areas: `.bootstrap/`, Chezmoi initialization/data/routing, package declarations and package scripts, Linux desktop setup, systemd units and activation, generated-state sources, `.chezmoiignore`/`.chezmoiremove`, and production README workflow.
-- Dependency change: Metapac authority is replaced by Declarch; official native backends are preferred, with only a minimal custom backend if the existing pipx declaration requires it.
-- Safety: Infinity remains read-only throughout this change. Static fixtures are non-mutating; any real installation is restricted to a separately approved disposable minimal-CachyOS acceptance environment.
-- Compatibility: this change validates only the CachyOS machine class. Existing non-CachyOS behavior is not expanded or claimed as supported.
+The existing Chezmoi and Declarch implementation remains the starting point. No new orchestration framework, destructive cleanup, other OS role, or live deployment is in scope. Infinity is read-only; guest testing remains subject to the recorded private, disposable-machine limits.

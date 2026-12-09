@@ -4,6 +4,9 @@
 bin/update-markitdown-mcp
 bin/chezmoi-mpm
 bin/update
+{{- if eq .chezmoi.os "linux" }}
+.local/share/applications/heroic.desktop
+{{- end }}
 {{- if eq .osid "linux-cachyos" }}
 .config/alacritty
 {{- end }}

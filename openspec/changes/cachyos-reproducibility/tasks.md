@@ -1,3 +1,7 @@
+# Fresh-install acceptance
+
+Success means one invocation on installed no-desktop CachyOS delivers the current Infinity tools and authored settings. Tasks 1–6 below record work already performed against the old migration contract. Their counts, maintenance tests and former requirement names are historical, not additional release gates.
+
 ## 1. Migration Baseline and Safe Fixtures
 
 - [x] 1.1 Record the current two Metapac source inventories, without deriving entries from Infinity's installed state, and verify programmatically that they contain 239 `all` Arch names, 250 `cachyos` Arch names, zero overlap, 6 npm names, and 1 pipx name (`cachyos-package-state`: Exact migration accounting, CachyOS module selection, Desired declarations are not installed-state snapshots).
@@ -45,8 +49,20 @@
 - [x] 6.3 Run OpenSpec strict validation, available syntax/native checks, `git diff --check`, complete diff inspection, and status inspection; verify every requirement and scenario in the four capability specs has component evidence from a named task or is explicitly reserved for task 7.1.
 - [x] 6.4 Inspect every changed executable/configuration path and verify the implementation contains no reconciliation wrapper, ownership database, quarantine mechanism, graph parser, evidence framework, service framework, or parallel orchestration around native tools (`cachyos-package-state`: Native ownership without parallel frameworks).
 
+## Current reference and implementation (not yet accepted)
+
+Read-only Infinity reference, 2026-12-09 17:42 UTC: its Chezmoi source was `fabb3a13ad68dea9761e593360a759b8a42ed518`; the later reviewed master tip differed only in `home/.chezmoidata/{brew,cask,npm}.toml`. All 505 expected Arch names were present in the installed pacman database. All six expected npm package manifests were present under the installed NVM Node v20.20.2 tree; the `vdf2json` pipx environment and `libtmux-mcp` uv inventory entry and executable were present. This comparison checked the named declarations, not every dependency or arbitrary installed tool. It is reference evidence, not evidence of a successful bootstrap or a comparison of every deployed config.
+
+Fresh-install delta from that observation: the owner approved the AUR replacements `dsearch-bin` → `dux-search-bin` and `greetd-dms-greeter-git` → `dux-greeter-git`. Both remain shared Paru declarations. On the installed guest, verify ownership of `/usr/bin/dsearch` and `/usr/bin/dms-greeter` and complete a graphical login with the new greeter.
+
+- [ ] Reconcile named package/provider sets against the pinned master revision and dated read-only Infinity evidence. Keep the historical 488/6/1 proof separate from the 505/6/1/1 target. Verify actual installed inventories and the user-facing commands, including uv's `libtmux-mcp`; no uninstall or prune test is required.
+- [ ] Reconcile authored desktop, shell, input, display, browser, streaming and application configuration with the same reference. Check deployed paths, file contents or semantic settings, ownership/mode and link targets. Verify what is shared and what is hardware/host-only. Record each unexplained mismatch as open.
+- [ ] Exercise the exact candidate bootstrap on the clean installed guest at 7.1. Verify the first result before a rerun; include the normal desktop login, intended activation, synthetic host guards, and explicitly unverified physical-device checks.
+
 ## 7. Acceptance and Checkpoint
 
 - [ ] 7.1 With separate explicit approval, run bootstrap on a disposable minimal-CachyOS machine and verify package, user-environment, and service convergence; if approval is not given, do not run it and record end-to-end convergence as unverified (`cachyos-bootstrap`: End-to-end acceptance boundary; `cachyos-service-state`: intended user/system services).
 - [ ] 7.2 Run an independent read-only review of the completed increment, resolve every blocking finding, and repeat affected checks; verify the final review result is approval.
-- [ ] 7.3 Commit only intended OpenSpec and implementation paths, push the branch, and update the checkpoint pull request with scope, capability/task coverage, documentation, actual verification, unverified behavior, safety boundaries, and rollback; verify the remote PR URL and stop without merging or deploying to Infinity.
+- [ ] 7.3 Commit only intended OpenSpec and implementation paths. Keep checkpoint PR #5 open during validation. After acceptance evidence and independent review, ask the owner before superseding #5 with a single merge candidate into `refactor`; verify the PR head/base, evidence, gaps and rollback instructions. Do not merge or deploy.
+
+Task 7.1 approval covers one private Boat `default` machine for up to two hours and at most one sequential retry of the same size and duration, with no additional spend. Record a sanitized command/status transcript for the owner. Stop the exact sandbox and verify it stopped; never keep it running for review. A changed provider, budget, scope, or exhausted envelope requires a new decision. Approval is not acceptance evidence.

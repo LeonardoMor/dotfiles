@@ -34,9 +34,11 @@ sudo systemctl enable --now \
 systemctl --user daemon-reload || emit f 'Failed to reload user services' 1
 systemctl --user enable \
     dms.service \
+{{- if ne .chezmoi.hostname "infinity" }}
     hyprpolkitagent.service \
     kanata.service \
     kanata-switcher.service \
+{{- end }}
     openrazer-daemon.service || emit f 'Failed to enable user services' 1
 {{- end -}}
 

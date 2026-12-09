@@ -1,0 +1,12 @@
+backend "uv" {
+    binary "uv"
+    platforms "linux"
+    list "{binary} tool list --color never" {
+        format "regex"
+        name_group 1
+        version_group 2
+        regex "(?m)^([a-z0-9][a-z0-9._-]*) v([^\\s]+)"
+    }
+    install "for pkg in {packages}; do {binary} tool install -- \"$pkg\" || exit $?; done"
+    remove "{binary} tool uninstall -- {packages}"
+}

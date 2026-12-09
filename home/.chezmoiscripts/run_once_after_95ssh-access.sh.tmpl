@@ -16,6 +16,9 @@ CANDIDATE=$(sudo mktemp /etc/ssh/sshd_config.XXXXXX) || emit f 'Failed to create
 sudo cp -p /etc/ssh/sshd_config "$CANDIDATE" || emit f 'Failed to stage the SSH configuration' 1
 sudo {{ $sed }} -i'' -Ef {{ joinPath .chezmoi.sourceDir ".chezmoiscripts" ".disable_ssh_pass.sed" }} "$CANDIDATE" || \
     emit f 'Failed to disable SSH password authentication' 1
+{{- if eq .osid "linux-cachyos" }}
+sudo ssh-keygen -A || emit f 'Failed to generate missing SSH host keys' 1
+{{- end }}
 sudo sshd -t -f "$CANDIDATE" || emit f 'The staged SSH daemon configuration is invalid' 1
 {{- if eq .osid "linux-cachyos" }}
 effective=$(sudo sshd -T -f "$CANDIDATE") || emit f 'Failed to inspect the staged SSH daemon configuration' 1

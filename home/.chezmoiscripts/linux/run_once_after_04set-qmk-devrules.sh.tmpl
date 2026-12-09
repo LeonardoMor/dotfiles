@@ -1,12 +1,27 @@
 {{- if eq .osid "linux-cachyos" -}}
+{{- $digest := "07bc92419d44862d6be491b9d7c2d78480800035b91fb8cd428a348b7e13aa70" -}}
+{{- $rules := include ".chezmoitemplates/qmk/50-qmk.rules" -}}
+{{- if ne (sha256sum $rules) $digest }}{{ fail "QMK rule does not match the reviewed SHA-256" }}{{ end -}}
 #!/usr/bin/env bash
 
-# Based on https://github.com/qmk/qmk_firmware/blob/master/docs/faq_build.md#linux-udev-rules-linux-udev-rules
+rules=/etc/udev/rules.d/50-qmk.rules
+if [[ -e $rules || -L $rules ]]; then
+    if [[ ! -L $rules && -f $rules ]] && printf '%s  %s\n' '{{ $digest }}' "$rules" | sha256sum --check --status; then
+        exit 0
+    fi
+    printf 'Refusing to replace existing QMK rule: %s\n' "$rules" >&2
+    exit 1
+fi
 
-QMK_RULES_URL="https://raw.githubusercontent.com/qmk/qmk_firmware/master/util/udev/50-qmk.rules"
-QMK_RULES=/etc/udev/rules.d/50-qmk.rules
-[[ -f $QMK_RULES ]] || sudo curl --location --output "$QMK_RULES" "$QMK_RULES_URL"
-
-sudo udevadm control --reload-rules
-sudo udevadm trigger
+# Stage outside the *.rules glob; a hard link publishes without replacing a concurrent file.
+candidate=$(sudo mktemp "${rules%/*}/.50-qmk.XXXXXXXX") || exit 1
+trap 'sudo rm -f -- "$candidate"' EXIT
+sudo install -m 0644 /dev/stdin "$candidate" <<'QMK_RULES' || exit 1
+{{ $rules | trimSuffix "\n" }}
+QMK_RULES
+sudo ln -T -- "$candidate" "$rules"
 {{- end -}}
+
+{{/*
+vim: filetype=sh.gotmpl
+*/}}

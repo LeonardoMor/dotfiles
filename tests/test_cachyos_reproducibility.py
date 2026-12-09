@@ -80,14 +80,14 @@ def write_fixture_utils(home: Path) -> None:
 
 class PackageMigrationTest(unittest.TestCase):
     @staticmethod
-    def module_packages(path: Path) -> dict[str, list[str]]:
+    def module_packages(source: str) -> dict[str, list[str]]:
         packages: dict[str, list[str]] = {}
         backend = None
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in source.splitlines():
             match = re.fullmatch(r"    ([A-Za-z0-9_-]+) \{", line)
             if match:
                 backend = match.group(1)
-                packages[backend] = []
+                packages.setdefault(backend, [])
             elif backend and line.startswith('        "'):
                 packages[backend].append(json.loads(line.strip()))
             elif backend and line == "    }":
@@ -102,19 +102,24 @@ class PackageMigrationTest(unittest.TestCase):
             DECLARCH / "exact_backends/paru.kdl",
             DECLARCH / "exact_backends/npm.kdl",
             DECLARCH / "exact_backends/pipx.kdl",
+            DECLARCH / "exact_backends/uv.kdl",
             HOME_SOURCE / ".externally_modified/declarch/modules/all.kdl",
         }
         self.assertEqual([], sorted(str(path.relative_to(ROOT)) for path in expected if not path.is_file()))
+        self.assertIn('"backends/uv.kdl"', (DECLARCH / "declarch.kdl").read_text())
         self.assertFalse((DECLARCH / "exact_modules/all.kdl").exists())
         self.assertFalse((DECLARCH / "exact_modules/symlink_cachyos.kdl.tmpl").exists())
         self.assertFalse((HOME_SOURCE / ".externally_modified/declarch/modules/cachyos.kdl").exists())
         link = (DECLARCH / "exact_modules/symlink_all.kdl.tmpl").read_text(encoding="utf-8")
         self.assertIn('joinPath .chezmoi.sourceDir ".externally_modified" "declarch" "modules"', link)
 
-    def test_migrated_package_inventory_is_exact(self) -> None:
-        modules = HOME_SOURCE / ".externally_modified/declarch/modules"
-        shared = self.module_packages(modules / "all.kdl")
-        cachyos = self.module_packages(DECLARCH / "exact_modules/cachyos.kdl")
+    def test_historical_a010f62_package_inventory_is_exact(self) -> None:
+        def checkpoint(path: str) -> dict[str, list[str]]:
+            source = subprocess.check_output(["git", "show", f"a010f62:{path}"], cwd=ROOT, text=True)
+            return self.module_packages(source)
+
+        shared = checkpoint("home/.externally_modified/declarch/modules/all.kdl")
+        cachyos = checkpoint("home/dot_config/declarch/exact_modules/cachyos.kdl")
         inventories = {
             "arch": sorted(shared["paru"] + cachyos["paru"]),
             "npm": sorted(shared["npm"]),
@@ -135,12 +140,46 @@ class PackageMigrationTest(unittest.TestCase):
         self.assertIn("firecrawl-cli", inventories["npm"])
         self.assertIn("metapac", inventories["arch"])
 
+    def test_current_9c8d85f_package_names_and_providers(self) -> None:
+        import tomllib
+
+        modules = {
+            "all": HOME_SOURCE / ".externally_modified/declarch/modules/all.kdl",
+            "cachyos": DECLARCH / "exact_modules/cachyos.kdl",
+        }
+        names = []
+        for group, path in modules.items():
+            blob = subprocess.check_output(
+                ["git", "show", f"9c8d85f:home/.externally_modified/metapac/groups/{group}.toml"], cwd=ROOT,
+            )
+            expected = {
+                ("paru" if backend == "arch" else backend): sorted(
+                    p if isinstance(p, str) else p["name"] for p in section["packages"]
+                ) for backend, section in tomllib.loads(blob.decode()).items()
+            }
+            if group == "cachyos":
+                expected["paru"].remove("alacritty")
+            else:
+                for retired, successor in (("dsearch-bin", "dux-search-bin"), ("greetd-dms-greeter-git", "dux-greeter-git")):
+                    expected["paru"].remove(retired)
+                    expected["paru"].append(successor)
+                expected["paru"].sort()
+            actual = self.module_packages(path.read_text())
+            self.assertEqual(expected.keys(), actual.keys(), group)
+            for backend, packages in actual.items():
+                self.assertListEqual(expected[backend], sorted(packages), f"{group}/{backend}")
+                names.extend(packages)
+            counts = {backend: len(packages) for backend, packages in actual.items()}
+            self.assertEqual({"paru": 251, "npm": 6, "pipx": 1, "uv": 1} if group == "all" else {"paru": 254}, counts)
+        self.assertEqual(len(names), len(set(names)), "duplicate name across package groups/providers")
+
     def test_package_apply_uses_declarch_only(self) -> None:
         install = (HOME_SOURCE / ".chezmoiscripts/run_once_after_01install-packages.sh.tmpl").read_text(
             encoding="utf-8"
         )
         self.assertIn('eq .osid "linux-cachyos"', install)
-        self.assertIn("declarch sync --yes --hooks", install)
+        self.assertIn("declarch sync --yes ||", install)
+        self.assertNotIn("--hooks", install)
         self.assertIn("Missing Declarch module", install)
         self.assertNotIn("config_home=", install)
         self.assertNotRegex(install, r"(?mi)^\s*path\s*=")
@@ -176,10 +215,11 @@ class PackageMigrationTest(unittest.TestCase):
                 f"nvm() {{ printf 'nvm %s\\n' \"$*\" >>{log!s}; }}\n",
                 encoding="utf-8",
             )
+            (bin_dir / "uv").symlink_to("/usr/bin/false")
             (bin_dir / "declarch").write_text(
                 "#!/usr/bin/env bash\n"
                 f"printf 'declarch %s\\n' \"$*\" >>{log!s}\n"
-                "[[ $* == 'info --plan' ]] && printf 'Planned install: 0\\n'\n"
+                "[[ $* == 'info --plan' ]] && printf 'Planned install: 1\\n'\n"
                 "exit 0\n",
                 encoding="utf-8",
             )
@@ -212,73 +252,129 @@ class PackageMigrationTest(unittest.TestCase):
                 script.write_text(result.stdout, encoding="utf-8")
                 rendered.append(script)
 
-            for script in rendered:
-                result = subprocess.run(
-                    sandbox_command(
-                        fixture,
-                        ["/usr/bin/bash", str(script)],
-                        {
-                            "HOME": str(home),
-                            "PATH": f"{bin_dir}:/usr/bin",
-                            "XDG_CONFIG_HOME": str(home / ".config"),
-                        },
-                    ),
-                    text=True,
-                    capture_output=True,
-                    check=False,
-                )
-                self.assertEqual(0, result.returncode, result.stderr)
-            trace = log.read_text(encoding="utf-8")
-            self.assertIn("nvm install --lts=iron", trace)
-            self.assertIn("declarch lint --mode validate", trace)
-            self.assertIn("declarch sync --yes --hooks", trace)
-            self.assertIn("declarch info --plan", trace)
+            def run(script):
+                env = {"HOME": str(home), "PATH": f"{bin_dir}:/usr/bin", "XDG_CONFIG_HOME": str(home / ".config")}
+                return subprocess.run(sandbox_command(fixture, ["/usr/bin/bash", str(script)], env),
+                                      text=True, capture_output=True)
 
+            setup = run(rendered[0])
+            self.assertEqual(0, setup.returncode, setup.stderr)
+            self.assertIn("nvm install --lts=iron", log.read_text())
+            log.unlink()
             missing_module = modules / "cachyos.kdl"
             missing_module.unlink()
-            log.unlink()
-            missing = subprocess.run(
-                sandbox_command(
-                    fixture,
-                    ["/usr/bin/bash", str(rendered[1])],
-                    {
-                        "HOME": str(home),
-                        "PATH": f"{bin_dir}:/usr/bin",
-                        "XDG_CONFIG_HOME": str(home / ".config"),
-                    },
-                ),
-                text=True,
-                capture_output=True,
-                check=False,
-            )
+            missing = run(rendered[1])
             self.assertNotEqual(0, missing.returncode)
             self.assertIn("Missing Declarch module", missing.stderr)
             self.assertFalse(log.exists())
             missing_module.write_text("meta {}\n", encoding="utf-8")
-
-            (bin_dir / "declarch").write_text(
-                "#!/usr/bin/env bash\n"
-                "[[ $* == 'info --plan' ]] && printf 'Planned install: 1\\n'\n"
-                "exit 0\n",
-                encoding="utf-8",
-            )
-            (bin_dir / "declarch").chmod(0o755)
-            pending = subprocess.run(
-                sandbox_command(
-                    fixture,
-                    ["/usr/bin/bash", str(rendered[1])],
-                    {
-                        "HOME": str(home),
-                        "PATH": f"{bin_dir}:/usr/bin",
-                        "XDG_CONFIG_HOME": str(home / ".config"),
-                    },
-                ),
-                text=True,
-                capture_output=True,
-                check=False,
-            )
+            pending = run(rendered[1])
             self.assertNotEqual(0, pending.returncode)
             self.assertIn("left package installations pending", pending.stderr)
+            self.assertEqual(["declarch lint --mode validate", "declarch sync --yes", "declarch info --plan"],
+                             log.read_text().splitlines())
+
+    def test_fresh_native_uv_install_and_login_path(self) -> None:
+        import zipfile
+
+        binaries = {"chezmoi": os.getenv("CHEZMOI_BIN"), "declarch": os.getenv("DECLARCH_BIN"), "uv": shutil.which("uv")}
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            home = fixture / "home"
+            config = home / ".config/declarch"
+            bin_dir = fixture / "bin"
+            bin_dir.mkdir()
+            for name in ("sh", "bash", "cat", "cp", "cut", "grep", "mkdir", "python"):
+                (bin_dir / name).symlink_to(f"/usr/bin/{name}")
+            for name, binary in binaries.items():
+                if not binary:
+                    self.skipTest(f"{name} is required for the offline native package fixture")
+                shutil.copy2(binary, bin_dir / ("uv-from-paru" if name == "uv" else name))
+            (config / "modules").mkdir(parents=True)
+            shutil.copytree(DECLARCH / "exact_backends", config / "backends")
+            shutil.copy2(DECLARCH / "declarch.kdl", config / "declarch.kdl")
+            for group, source in (("all", HOME_SOURCE / ".externally_modified/declarch/modules/all.kdl"),
+                                  ("cachyos", DECLARCH / "exact_modules/cachyos.kdl")):
+                shutil.copy2(source, config / f"modules/{group}.kdl")
+            write_fixture_utils(home)
+
+            # The three boundaries start with the declared names except uv itself.
+            all_pkgs = self.module_packages((config / "modules/all.kdl").read_text())
+            arch = all_pkgs["paru"] + self.module_packages((config / "modules/cachyos.kdl").read_text())["paru"]
+            (home / "arch").write_text("".join(f"{p} 1\n" for p in arch if p != "uv"))
+            (home / "npm.json").write_text(json.dumps({"dependencies": {p: {"version": "1"} for p in all_pkgs["npm"]}}))
+            for name, body in {
+                "paru": 'case "$*" in\n-Q) cat "$HOME/arch";;\n"--sync --needed --noconfirm uv") '
+                        'cp "${0%/*}/uv-from-paru" "${0%/*}/uv" && echo "uv 1" >> "$HOME/arch";;\n*) exit 2;;\nesac',
+                "pacman": '[ "$*" = -Qq ] && cut -d" " -f1 "$HOME/arch"',
+                "npm": 'case "$*" in "list -g --json"*) cat "$HOME/npm.json";; *) exit 2;; esac',
+                "pipx": '[ "$*" = "list --short" ] && echo "vdf2json 1"',
+                "declarch-commit": "exit 0",
+            }.items():
+                (bin_dir / name).write_text("#!/bin/sh\n" + body + "\n")
+                (bin_dir / name).chmod(0o755)
+
+            # A dependency-free wheel with the provider's published console-script name.
+            dist = "libtmux_mcp-1.0.dist-info"
+            with zipfile.ZipFile(fixture / "libtmux_mcp-1.0-py3-none-any.whl", "w") as wheel:
+                wheel.writestr("libtmux_mcp.py", 'def main(): print("offline fixture")\n')
+                wheel.writestr(f"{dist}/METADATA", "Metadata-Version: 2.1\nName: libtmux-mcp\nVersion: 1.0\n")
+                wheel.writestr(f"{dist}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+                wheel.writestr(f"{dist}/entry_points.txt", "[console_scripts]\nlibtmux-mcp = libtmux_mcp:main\n")
+                wheel.writestr(f"{dist}/RECORD", "".join(f"{p},,\n" for p in [*wheel.namelist(), f"{dist}/RECORD"]))
+            env = {"HOME": str(home), "PATH": str(bin_dir), "UV_OFFLINE": "1", "UV_NO_INDEX": "1",
+                   "UV_FIND_LINKS": directory, "UV_PYTHON": "/usr/bin/python3", "UV_PYTHON_DOWNLOADS": "never"}
+
+            def run(*argv):
+                return subprocess.run(sandbox_command(fixture, list(argv), env), capture_output=True, text=True)
+
+            self.assertNotEqual(0, run("sh", "-c", "command -v uv").returncode)
+            self.assertEqual("declarch 0.8.2", run("declarch", "--version").stdout.strip())
+            (fixture / "etc").mkdir()
+            (fixture / "etc/os-release").write_text("ID=cachyos\nID_LIKE=arch\n")
+            settings = fixture / "chezmoi.toml"
+            settings.write_text('[data]\nosid="linux-cachyos"\nworkHost="not-this-fixture"\n' +
+                                "".join(f'xdg{k}="{home}/{v}"\n' for k, v in [("ConfigHome", ".config"),
+                                        ("DataHome", ".local/share"), ("CacheHome", ".cache"), ("StateHome", ".local/state"),
+                                        ("DataDirs", ".local/share"), ("ConfigDirs", ".config")]))
+            phase = ".chezmoiscripts/run_once_after_01install-packages.sh.tmpl"
+            for source, target in [(phase, "packages.sh"), ("dot_profile.tmpl", ".profile"), ("dot_bash_profile.tmpl", ".bash_profile")]:
+                render = run("chezmoi", "--config", str(settings), "--source", "/repo/home", "--destination", str(home),
+                             "execute-template", "--file", f"/repo/home/{source}")
+                self.assertEqual(0, render.returncode, render.stderr)
+                (home / target).write_text(render.stdout)
+            result = run("bash", str(home / "packages.sh"))
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            listed = run("uv", "tool", "list", "--color", "never")
+            self.assertEqual(0, listed.returncode, listed.stderr)
+            self.assertIn("libtmux-mcp v1.0", listed.stdout.splitlines())
+            login = run("bash", "-lc", "command -v libtmux-mcp && libtmux-mcp")
+            self.assertEqual(0, login.returncode, login.stderr)
+            self.assertEqual([str(home / ".local/bin/libtmux-mcp"), "offline fixture"], login.stdout.splitlines())
+
+            # A clean state plan must not hide a wrong native inventory or shadowed executable.
+            for manager, body, missing in [
+                ("pacman", 'cut -d" " -f1 "$HOME/arch" | grep -vx sunshine', "paru:sunshine"),
+                ("npm", "echo '{\"dependencies\":{}}'", "npm:bash-language-server"),
+                ("pipx", 'echo "libtmux-mcp 1"', "pipx:vdf2json"),
+                ("uv", 'echo "other-tool v1"; echo "- libtmux-mcp"', "uv:libtmux-mcp"),
+            ]:
+                with self.subTest(manager=manager):
+                    original = bin_dir / (manager + "-original")
+                    (bin_dir / manager).rename(original)
+                    (bin_dir / manager).write_text("#!/bin/sh\n" + body + "\n")
+                    (bin_dir / manager).chmod(0o755)
+                    try:
+                        result = run("bash", str(home / "packages.sh"))
+                    finally:
+                        original.replace(bin_dir / manager)
+                    self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+                    self.assertIn(missing, result.stdout + result.stderr)
+            shadow = home / "bin/libtmux-mcp"
+            shadow.symlink_to("/usr/bin/true")
+            result = run("bash", str(home / "packages.sh"))
+            self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertIn("login PATH", result.stderr)
 
     def test_pipx_backend_install_and_remove_mappings_use_fixture_binary(self) -> None:
         declarch = os.environ.get("DECLARCH_BIN")
@@ -1022,11 +1118,39 @@ class ServiceStateTest(unittest.TestCase):
 
 
 class BootstrapTest(unittest.TestCase):
+    @staticmethod
+    def write_guest_op(path: Path) -> None:
+        """Create a fail-closed PATH stub in a disposable guest's fixture bin, never replace op."""
+        with path.open("x", encoding="utf-8") as script:
+            script.write('''#!/bin/bash
+[[ ! $FIXTURE_LOG ]] || printf 'op %s\\n' "$*" >>"$FIXTURE_LOG"
+[[ ! $FAIL_OP ]] || exit 1
+active() { [[ $APP_AUTH || -f $HOME/.fixture-app-unlocked || $OP_SESSION == fixture-session ]]; }
+case $* in
+    whoami) exit 0 ;; # The wrong account is already signed in.
+    'whoami --account my') active && [[ ! $FAIL_VERIFY ]] ;;
+    'signin --account my --raw')
+        [[ ! $FAIL_SIGNIN && ( ! $FIRST_TIME || -f $HOME/.fixture-op-added ) ]] || exit 1
+        if [[ $APP_SIGNIN ]]; then touch "$HOME/.fixture-app-unlocked"; else printf fixture-session; fi ;;
+    'account list --format=json') if [[ $FIRST_TIME ]]; then printf '[]'; else printf '[{"shorthand":"my"}]'; fi ;;
+    'account add --shorthand my --signin --raw') touch "$HOME/.fixture-op-added" && printf fixture-session ;;
+    'read --account my op://Private/personal_id_ed25519/add more/email')
+        active && printf 'fixture@example.invalid\\n' ;;
+    'read --account my op://Private/personal_id_ed25519/public key')
+        active && [[ ! $FAIL_READ ]] && printf '%s\\n' "${FIXTURE_PUBLIC_KEY:?}" ;;
+    *) exit 99 ;;
+esac
+''')
+        path.chmod(0o700)
+
     def run_bootstrap(
         self,
         os_id: str,
         failing_commands: tuple[str, ...] = (),
         first_time_account: bool = False,
+        branch: str | None = None,
+        real_identity: bool = False,
+        app_signin: bool = False,
     ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory)
@@ -1044,28 +1168,38 @@ class BootstrapTest(unittest.TestCase):
                 script.write_text(
                     "#!/usr/bin/env bash\n"
                     f"printf '%s\\n' \"{command} $*\" >>{log!s}\n"
+                    "[[ ! ${OP_SESSION+x}${!OP_SESSION_@}${OP_SERVICE_ACCOUNT_TOKEN+x}${OP_CONNECT_TOKEN+x} ]] || exit 90\n"
                     f"exit {1 if command in failing_commands else 0}\n",
                     encoding="utf-8",
                 )
                 script.chmod(0o755)
 
-            (bin_dir / "op").write_text(
-                "#!/usr/bin/env bash\n"
-                f"printf 'op %s\\n' \"$*\" >>{log!s}\n"
-                f"[[ {'1' if 'op' in failing_commands else '0'} == 1 ]] && exit 1\n"
-                + (
-                    "case $* in\n"
-                    "  whoami) [[ -n ${OP_SESSION-} ]] ;;\n"
-                    "  'signin --raw') exit 1 ;;\n"
-                    "  'account add --signin --raw') printf 'fixture-session\\n' ;;\n"
-                    "  *) exit 99 ;;\n"
-                    "esac\n"
-                    if first_time_account
-                    else "[[ $* == 'signin --raw' ]] && printf 'fixture-session\\n'\nexit 0\n"
-                ),
-                encoding="utf-8",
-            )
-            (bin_dir / "op").chmod(0o755)
+            self.write_guest_op(bin_dir / "op")
+
+            if real_identity:
+                chezmoi = os.getenv("CHEZMOI_BIN") or shutil.which("chezmoi")
+                if not chezmoi:
+                    self.skipTest("chezmoi required for the authenticated init/apply fixture")
+                source = fixture / "source"
+                source.mkdir()
+                shutil.copy(ROOT / '.chezmoiroot', source)
+                source_home = source / 'home'
+                # Only the production identity targets and a harmless after-hook, no remote checkout.
+                for name in (".chezmoi.toml.tmpl", "dot_config/git/config.tmpl", "dot_config/git/allowed_signers.tmpl",
+                             "dot_ssh/private_authorized_keys.tmpl"):
+                    dest = source_home / name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(HOME_SOURCE / name, dest)
+                shutil.copytree(HOME_SOURCE / ".chezmoitemplates", source_home / ".chezmoitemplates")
+                (source_home / 'run_after_check.sh').write_text(
+                    '#!/bin/bash\n[[ ! ${OP_SESSION+x}${!OP_SESSION_@}${OP_SERVICE_ACCOUNT_TOKEN+x}${OP_CONNECT_TOKEN+x} ]] || exit 91\n'
+                    f'printf "after-hook\\n" >>{log}\n')
+                shutil.copy2(chezmoi, bin_dir / 'chezmoi-real')
+                (bin_dir / 'chezmoi').write_text(
+                    f'#!/bin/bash\nprintf "chezmoi %s\\n" "$*" >>{log}\n'
+                    f'exec chezmoi-real --no-tty --source {source} --use-builtin-git=true init --apply '
+                    "--promptString 'Full name=Fixture' --promptChoice 'External monitor profile=none'\n")
+                (fixture / 'home').mkdir()
 
             installer = fixture / "declarch-installer.sh"
             installer.write_text(
@@ -1104,7 +1238,17 @@ class BootstrapTest(unittest.TestCase):
                 fixture,
                 ["/usr/bin/bash", "/repo/.bootstrap/bootstrap.sh"],
                 {
-                    "BRANCH": "refactor/cachyos-reproducibility",
+                    **({"BRANCH": branch} if branch else {}),
+                    **({"OP_SESSION": "inherited", "OP_SESSION_other": "other", "OP_CONNECT_TOKEN": "connect",
+                        "OP_SERVICE_ACCOUNT_TOKEN": "service"} if real_identity else {}),
+                    "FIRST_TIME": "1" if first_time_account else "",
+                    "APP_SIGNIN": "1" if app_signin else "",
+                    "FAIL_VERIFY": "1" if "verify" in failing_commands else "",
+                    "FAIL_OP": "1" if "op" in failing_commands else "",
+                    "FAIL_SIGNIN": "1" if "signin" in failing_commands else "",
+                    "FAIL_READ": "1" if "read" in failing_commands else "",
+                    "FIXTURE_LOG": str(log),
+                    "FIXTURE_PUBLIC_KEY": "ssh-ed25519 fixture-public",
                     "DECLARCH_FIXTURE_INSTALLER": str(installer),
                     "HOME": str(fixture / "home"),
                     "PATH": f"{bin_dir}:/usr/bin",
@@ -1126,12 +1270,29 @@ class BootstrapTest(unittest.TestCase):
                 text=True,
                 capture_output=True,
                 check=False,
+                timeout=15,
             )
             try:
                 self.assertEqual("unchanged\n", canary.read_text(encoding="utf-8"))
             finally:
                 canary.unlink(missing_ok=True)
             commands = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+            if real_identity:
+                self.assertNotIn("fixture-session", result.stdout + result.stderr + "\n".join(commands))
+                dest = fixture / 'home'
+                config = dest / '.config/chezmoi/chezmoi.toml'
+                if set(failing_commands).intersection(('op', 'signin', 'verify')):
+                    self.assertFalse(config.exists(), 'authentication must fail during init, before apply')
+                self.assertEqual(result.returncode == 0, (dest / '.ssh/authorized_keys').exists())
+                if result.returncode == 0:
+                    self.assertNotIn('fixture-session', config.read_text())
+                    self.assertEqual('ssh-ed25519 fixture-public', (dest / '.ssh/authorized_keys').read_text().strip())
+                    self.assertIn('fixture@example.invalid ssh-ed25519 fixture-public', (dest / '.config/git/allowed_signers').read_text())
+                    self.assertIn('ssh-ed25519 fixture-public', (dest / '.config/git/config').read_text())
+                    subprocess.run(sandbox_command(fixture, [str(bin_dir / 'chezmoi-real'), '--source', str(fixture / 'source'), 'apply'], {
+                        'HOME': str(dest), 'PATH': f'{bin_dir}:/usr/bin', 'FIXTURE_PUBLIC_KEY': 'ssh-ed25519 rotated', 'APP_AUTH': '1',
+                    }), check=True, capture_output=True, timeout=15)
+                    self.assertEqual('ssh-ed25519 rotated', (dest / '.ssh/authorized_keys').read_text().strip())
             return result, commands
 
     def test_non_cachyos_is_rejected_before_commands_run(self) -> None:
@@ -1158,7 +1319,12 @@ class BootstrapTest(unittest.TestCase):
         self.assertIn("declarch-installer 0.8.2", commands)
         apply_commands = [command for command in commands if command.startswith("chezmoi ")]
         self.assertEqual(1, len(apply_commands))
-        self.assertIn("init --apply", apply_commands[0])
+        self.assertEqual("chezmoi init --apply --branch master LeonardoMor", apply_commands[0])
+
+    def test_bootstrap_allows_explicit_candidate_branch(self) -> None:
+        result, commands = self.run_bootstrap("cachyos", branch="validation/cachyos-reproducibility")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("chezmoi init --apply --branch validation/cachyos-reproducibility LeonardoMor", commands)
 
     def test_declarch_installer_checksum_failure_is_propagated(self) -> None:
         result, commands = self.run_bootstrap("cachyos", ("sha256sum",))
@@ -1167,17 +1333,28 @@ class BootstrapTest(unittest.TestCase):
         self.assertNotIn("declarch-installer 0.8.2", commands)
 
     def test_first_time_onepassword_account_is_added_and_verified(self) -> None:
-        result, commands = self.run_bootstrap("cachyos", first_time_account=True)
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("op signin --raw", commands)
-        self.assertIn("op account add --signin --raw", commands)
-        self.assertEqual(2, commands.count("op whoami"))
+        result, commands = self.run_bootstrap("cachyos", first_time_account=True, real_identity=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("op signin --account my --raw", commands)
+        self.assertIn("op account add --shorthand my --signin --raw", commands)
+        self.assertEqual(4, commands.count("op whoami --account my"))
+        self.assertIn("after-hook", commands)
 
     def test_unavailable_onepassword_fails_closed(self) -> None:
-        result, commands = self.run_bootstrap("cachyos", ("op",))
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn("1Password sign-in failed", result.stdout + result.stderr)
-        self.assertFalse(any(command.startswith("chezmoi ") for command in commands))
+        for failure in ("op", "signin", "verify", "read"):
+            with self.subTest(failure=failure):
+                result, commands = self.run_bootstrap("cachyos", (failure,), real_identity=True)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("1Password", result.stdout + result.stderr)
+                self.assertNotIn("after-hook", commands)
+                if failure == "signin":
+                    self.assertNotIn("op account add --shorthand my --signin --raw", commands)
+
+    def test_app_unlock_is_verified_without_a_manual_token(self) -> None:
+        result, commands = self.run_bootstrap("cachyos", real_identity=True, app_signin=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(1, commands.count("op signin --account my --raw"))
+        self.assertNotIn("op account add --shorthand my --signin --raw", commands)
 
     def test_apply_failure_is_propagated(self) -> None:
         result, commands = self.run_bootstrap("cachyos", ("chezmoi",))
@@ -1193,7 +1370,7 @@ class DocumentationTest(unittest.TestCase):
         self.assertIn("installer SHA-256", readme)
         self.assertIn("declarch --dry-run sync", readme)
         self.assertIn("declarch info --list --scope unmanaged", readme)
-        self.assertIn("greetd-dms-greeter-git", readme)
+        self.assertIn("dux-greeter-git", readme)
         self.assertIn("declarch sync --hooks", readme)
         self.assertEqual(2, readme.count("Missing Declarch module"))
         self.assertIn("does not remove arbitrary unmanaged packages", readme)

@@ -10,10 +10,38 @@ for module in all cachyos; do
 done
 
 declarch lint --mode validate || emit f 'Declarch configuration validation failed' 1
-declarch sync --yes --hooks || emit f 'Declarch package synchronization failed' 1
+# Declarch discovers available backends before installing their packages.
+is-installed uv || paru --sync --needed --noconfirm uv || emit f 'Failed to install the uv backend' 1
+declarch sync --yes || emit f 'Declarch package synchronization failed' 1
 plan=$(declarch info --plan) || emit f 'Failed to inspect the post-sync Declarch plan' 1
 printf '%s\n' "$plan" || emit f 'Failed to print the Declarch plan' 1
 grep -qx 'Planned install: 0' <<<"$plan" || emit f 'Declarch left package installations pending' 1
+# The plan compares declarations with Declarch's state, not the installed names.
+python - <<'PY' || emit f 'Native package inventory verification failed' 1
+import json
+import re
+import subprocess
+import sys
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True)
+
+
+selected = json.loads(output("declarch", "info", "--list", "--scope", "synced", "--format", "json"))
+installed = {
+    "paru": set(output("pacman", "-Qq").splitlines()),
+    "npm": json.loads(output("npm", "list", "-g", "--json", "--depth=0"))["dependencies"],
+    "pipx": {row.split()[0] for row in output("pipx", "list", "--short").splitlines() if row.strip()},
+    "uv": set(re.findall(r"^([a-z0-9][a-z0-9._-]*) v\S+", output("uv", "tool", "list", "--color", "never"), re.M)),
+}
+missing = sorted(f"{p['backend']}:{p['config_name']}" for p in selected if p["config_name"] not in installed[p["backend"]])
+if missing:
+    sys.exit("Missing native packages: " + ", ".join(missing))
+PY
+uv_tools=$(uv tool dir) || emit f 'Failed to locate the uv tool environments' 1
+bash -lc 'cmd=$(command -v libtmux-mcp) && [[ -x $cmd && $cmd -ef $1/libtmux-mcp/bin/libtmux-mcp ]]' bash "$uv_tools" ||
+    emit f 'The uv-owned libtmux-mcp is not on the login PATH' 1
 {{- end -}}
 {{- /*
 vim: filetype=sh.gotmpl

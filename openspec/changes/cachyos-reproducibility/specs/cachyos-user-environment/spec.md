@@ -12,6 +12,12 @@ Chezmoi SHALL own the stable authored shell, terminal, editor, desktop, theme, k
 - **THEN** stable authored files resolve to their documented CachyOS destinations
 - **AND** hardware-specific values are included only when selected by machine data
 
+#### Scenario: Compare the installed workstation to Infinity
+- **WHEN** the clean guest reaches normal login after the first bootstrap
+- **THEN** verify the effective authored configuration against a dated read-only Infinity reference, including shell, editor, terminal, Hyprland/Dux, browser defaults, input and streaming settings where applicable
+- **AND** compare expected paths, file modes/ownership, symlink destinations and relevant setting values; a source-tree match or file-exists check alone is not parity
+- **AND** use synthetic identity/secret inputs, separate machine-specific settings from transferable ones, and report every unexplained difference
+
 ### Requirement: Configuration source placement follows documented destinations
 A configuration source SHALL be centralized only when the tool's official documentation shows that its native destination changes by operating system; home-relative and Linux-only configurations SHALL remain in their corresponding home layout.
 

@@ -15,6 +15,7 @@ sudo ufw allow in on docker0 to any port 53 comment 'Docker DNS' || emit f 'Fail
 
 sudo ufw enable || emit f 'Failed to enable the firewall' 1
 sudo ufw reload || emit f 'Failed to reload the firewall' 1
+sudo systemctl enable --now ufw.service || emit f 'Failed to enable the firewall service' 1
 {{- end -}}
 
 {{/*

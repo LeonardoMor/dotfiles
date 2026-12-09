@@ -6,6 +6,7 @@ backends {
     "backends/paru.kdl"
     "backends/npm.kdl"
     "backends/pipx.kdl"
+    "backends/uv.kdl"
 }
 
 imports {

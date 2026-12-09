@@ -1,0 +1,8 @@
+{{- $work := eq .chezmoi.hostname .workHost -}}
+{{- $account := ternary "cisco" "my" $work -}}
+{{- $ref := ternary "op://Employee/workKey/public key" "op://Private/personal_id_ed25519/public key" $work -}}
+{{- if and (eq .osid "linux-cachyos") (hasKey . "identityAccount") -}}
+{{ secret .identityAccount $ref }}
+{{- else -}}
+{{ onepasswordRead $ref $account }}
+{{- end -}}
