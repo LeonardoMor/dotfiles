@@ -38,6 +38,11 @@ Bootstrap SHALL install or obtain only the prerequisites needed to retrieve the 
 - **THEN** bootstrap installs or obtains that prerequisite
 - **AND** the later package phase remains authoritative for steady-state package intent
 
+#### Scenario: Rank CachyOS mirrors before installs
+- **WHEN** bootstrap begins on the installed guest
+- **THEN** it runs `sudo cachyos-rate-mirrors` before any package installation, even if the live ISO ranked its own mirrors
+- **AND** a missing command or nonzero exit stops deployment before installation or authentication
+
 #### Scenario: Provision the package tool and managers
 - **WHEN** bootstrap obtains GENV for the workstation
 - **THEN** Paru installs the upstream-maintained `genv-bin` AUR package on a fresh system; package sources are verified by the native build process and bootstrap verifies the supported GENV version before use
@@ -88,10 +93,17 @@ Real convergence from minimal CachyOS SHALL be considered verified only by an ex
 - **THEN** an immediate verification-only apply produces no unexplained changes; it is not required to complete the first deployment
 - **AND** after reboot and graphical login the specified services have the intended ownership and activation states, including on-demand units
 
-#### Scenario: Verify Infinity's boot and root filesystem layout
-- **WHEN** claiming a full workstation run is representative of Infinity's installed layout
-- **THEN** the guest boots via Limine from its disposable disk with a Btrfs root before and after bootstrap; record the active loader and mounted root filesystem/subvolume rather than inferring them from installed packages
-- **AND** do not change the live host's disk, boot entries or encryption settings; report any ext4/systemd-boot test as smoke coverage only
+#### Scenario: Build a clean base for either guest role
+- **WHEN** preparing a new reduced smoke or full acceptance run
+- **THEN** use the verified official CachyOS Desktop ISO and checked-in native profile fragment with an explicit empty `desktop`, no `server_profile` or `server_mode`, `linux-cachyos`, UEFI Limine and Btrfs with default subvolumes
+- **AND** before authorizing a write, verify guest identity, UEFI, one approved blank writable disk by serial and size, and explicit ESP/root layout; never include disk selectors, credentials or commands in the fragment or deploy it into HOME
+- **AND** reject the old systemd-boot/ext4/server checkpoint for both roles; exact `cachy-validation` runs reduced smoke only, and full acceptance requires a different ordinary nodename
+
+#### Scenario: Prove the installed baseline before bootstrap
+- **WHEN** the ISO is detached and the installed guest boots its own disk
+- **THEN** verify CachyOS, exact nodename, stable disk, active Limine EFI image/ESP, Btrfs root subvolume and running target kernel; installer settings and package presence alone do not prove boot state
+- **AND** require `cachyos-settings` present, `cachyos-server-settings` absent, and no installed desktop or greeter; identify the guest user's actual login shell, package-owned distro shell defaults and pristine home startup files before bootstrap, without importing a HOME
+- **AND** retain only the cleanly stopped pre-auth disk and matching EFI variables; use writable copies/overlays and verify the same disk-only loader and root again after bootstrap, without retaining authenticated guest state
 
 #### Scenario: Disposable acceptance is not approved
 - **WHEN** the checkpoint pull request is prepared without an approved disposable acceptance run

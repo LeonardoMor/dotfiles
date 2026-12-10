@@ -29,6 +29,8 @@ class GenvRuntimeTest(unittest.TestCase):
                     'OP_CONNECT_TOKEN': 'test-only-secret', 'OP_SERVICE_ACCOUNT_TOKEN': 'test-only-secret'}
         for name in ('bash', 'sh', 'env', 'uname', 'realpath', 'python'):
             (self.bin / name).symlink_to('/usr/bin/' + name)
+        (self.bin / 'cachyos-rate-mirrors').symlink_to('/usr/bin/true')
+        self.stub('sudo', '[[ $# == 1 && $1 == cachyos-rate-mirrors ]] || exit 17\nexec "$@"')
         self.genv = os.environ.get('GENV_BIN', '')
         if not self.genv:
             self.skipTest('GENV_BIN (real GENV 4.7.6) required')
@@ -61,6 +63,27 @@ class GenvRuntimeTest(unittest.TestCase):
                 names = {arg for arg in argv[1:] if not arg.startswith('-')}
                 self.assertEqual(names, {'1password-cli', 'chezmoi', 'curl', 'git'} if host == 'cachy-validation'
                                  else {'1password', '1password-cli', 'chezmoi', 'curl', 'nvm', 'python-pipx', 'uv'})
+
+    def test_bootstrap_aborts_before_install_if_mirror_ranking_is_unavailable_or_fails(self):
+        ranker = self.bin / 'cachyos-rate-mirrors'
+        ranker.unlink()
+        for missing in (True, False):
+            with self.subTest(missing=missing):
+                if not missing:
+                    ranker.symlink_to('/usr/bin/false')
+                self.log.write_text('')
+                result = self.invoke('/bin/bash', '/repo/.bootstrap/bootstrap.sh')
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('cachyos-rate-mirrors is required' if missing else 'cachyos-rate-mirrors failed', result.stderr)
+                self.assertEqual([] if missing else ['sudo cachyos-rate-mirrors'], self.log.read_text().splitlines())
+
+    def test_unsupported_architecture_is_rejected_before_mirror_ranking(self):
+        (self.bin / 'uname').unlink()
+        self.stub('uname', 'echo aarch64')
+        result = self.invoke('/bin/bash', '/repo/.bootstrap/bootstrap.sh')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('requires x86_64', result.stderr)
+        self.assertEqual(['uname -m'], self.log.read_text().splitlines())
 
     def test_early_sysupgrades_preserve_unrelated_packages(self):
         if not all(shutil.which(tool) for tool in ('paru', 'pacman', 'repo-add', 'bsdtar')):
@@ -95,13 +118,14 @@ class GenvRuntimeTest(unittest.TestCase):
         native('repo-add', self.root / 'fixture.db.tar.gz', package('successor', metadata='replaces = legacy\n'),
                package('updatable', '2-1'), *(package(n, metadata='conflict = blocker\n') for n in ('paru', *smoke)))
 
-        self.stub('sudo', 'exit 17')
         for manager, targets in (('pacman', ('paru',)), ('paru', smoke)):
             if manager == 'paru':
                 self.stub('paru', 'exit 17')
             self.log.write_text('')
             self.invoke('--unshare-uts', '--hostname', 'cachy-validation', '/bin/bash', '/repo/.bootstrap/bootstrap.sh')
-            call, = self.log.read_text().splitlines()
+            calls = self.log.read_text().splitlines()
+            self.assertEqual(['sudo cachyos-rate-mirrors'], calls[:-1])
+            call = calls[-1]
             argv = call.removeprefix('sudo ').split()
             self.assertEqual(manager, argv[0])
             for conflict in (False, True):

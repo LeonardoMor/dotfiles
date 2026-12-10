@@ -18,7 +18,9 @@ The original migration reconciled `cd9931d` to checkpoint `a010f62`: 488 Arch, 6
 
 ## Risks / Trade-offs
 
-The reference installation boots with Limine and uses Btrfs. The existing clean `261122` smoke checkpoint instead uses EFI systemd-boot and an ext4 root. Keep it for quick package/desktop feedback, not boot or filesystem acceptance. An installer-selected Limine/Btrfs guest must boot from its own disk before and after deployment; keep the disk serial, root filesystem/subvolume and evidence identifying the active loader. Package presence alone is insufficient. Reformatting, bootloader migration, Secure Boot key enrollment and copying Infinity's storage identifiers are not bootstrap tasks.
+Use the same [native installer fragment and baseline checks](../../../documentation/README.md) for both roles. An explicit empty desktop on the normal Desktop ISO skips the DE/greeter without selecting Server Edition. The fragment contains only static choices; the live runner binds the verified disk, role and throwaway login. Neither a copied HOME nor a server-to-workstation settings swap demonstrates a clean workstation baseline. Capture distro shell file ownership and service state before Chezmoi changes them.
+
+Retire the `261122` systemd-boot/ext4/server checkpoint from all new tests. Boot the new Limine/Btrfs installation disk-only, record the active loader, stable disk ID and root subvolume, power off before authentication, and keep only the clean disk plus matching EFI variables. Test writable children, never the originals. Only exact `cachy-validation` selects reduced smoke; a separate ordinary hostname must prove full workstation convergence. Reformatting, bootloader migration, Secure Boot key enrollment and copying Infinity's storage identifiers are not bootstrap tasks.
 
 A changing distro, unavailable tool or unexpected target drift can make a nominally successful bootstrap incomplete. Report mismatches and distinguish missing tools from hardware unavailable to a VM. Do not compensate by weakening assertions, enabling inappropriate services or substituting a container for an installed guest.
 
@@ -26,6 +28,6 @@ A changing distro, unavailable tool or unexpected target drift can make a nomina
 
 ## Migration Plan
 
-Keep the checkpoint and its historical test evidence. Reconcile the named tool/config differences, use isolated fixtures, then run the reviewed candidate on a separately approved disposable installed guest. Do not copy a live HOME. Leave tasks 7.1–7.3 open until their evidence and handoff exist.
+Preserve historical results without reusing the old VM baseline. Reconcile the named tool/config differences, use isolated fixtures, then run the reviewed candidate on a separately approved disposable installed guest. Do not copy a live HOME. Leave tasks 7.1–7.3 open until their evidence and handoff exist.
 
 Rollback before deployment is a source revert; do not uninstall packages, change services or deploy to Infinity as part of this change.

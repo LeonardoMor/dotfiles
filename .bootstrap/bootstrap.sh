@@ -47,6 +47,9 @@ source /etc/os-release || emit f 'Failed to read /etc/os-release' 1
 unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
 [[ $(uname -m) == x86_64 ]] || emit f 'This bootstrap requires x86_64' 1
 
+is-installed cachyos-rate-mirrors || emit f 'cachyos-rate-mirrors is required before installing packages' 1
+sudo cachyos-rate-mirrors || emit f 'cachyos-rate-mirrors failed; stopping before package installation' 1
+
 # --ask=2 flips pacman's default Yes only for ALPM_QUESTION_REPLACE_PKG.
 if ! is-installed paru; then
     emit i 'Installing paru from the CachyOS repository'

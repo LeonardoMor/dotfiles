@@ -37,10 +37,10 @@ The minimal CachyOS installer and Chezmoi’s finite setup SHALL each own only t
 
 - `greetd.service`: package-owned unit configured and enabled through the packaged `dms-greeter` CLI invoked by Chezmoi; started by the normal boot target.
 - `NetworkManager.service`: package-owned and enabled by the minimal no-desktop CachyOS installer; Chezmoi does not duplicate its activation.
-- `bluetooth.service`: package-owned; enabled and running through Chezmoi because CachyOS enables it only for installer-selected desktop profiles.
+- `bluetooth.service`: package-owned; Chezmoi ensures it is enabled and running for the workstation, regardless of its recorded installer state.
 - `sshd.service`: package-owned with explicit Chezmoi setup; enabled and running.
 - `ufw.service`: package-owned and configured through UFW; enabled with the firewall active.
-- `cups.socket` and `cups.path`: enabled and running through Chezmoi because CachyOS enables printing only for installer-selected desktop profiles; `cups.service`: enabled and activatable through those native units.
+- `cups.socket` and `cups.path`: Chezmoi ensures they are enabled and running for the workstation; `cups.service`: enabled and activatable through those native units. Do not assume CUPS was disabled before bootstrap.
 - `libvirtd.service`: enabled and activatable through libvirt's native unit relationships; it is not required to run continuously while idle.
 
 ### Requirement: DMS configuration does not duplicate package installation

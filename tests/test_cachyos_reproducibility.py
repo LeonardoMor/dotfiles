@@ -955,6 +955,11 @@ printf 'after-hook %s\\n' "$mode" >>"$FIXTURE_LOG"
             payload.chmod(0o755)
             if existing_genv is not None:
                 shutil.copy2(payload, bin_dir / "genv")
+            (bin_dir / 'cachyos-rate-mirrors').symlink_to('/usr/bin/true')
+            (bin_dir / 'sudo').write_text(
+                '#!/bin/bash\nprintf "sudo %s\\n" "$*" >>"$FIXTURE_LOG"\n'
+                '[[ $# == 1 && $1 == cachyos-rate-mirrors ]] || exit 95\n'
+                'exec "${0%/*}/cachyos-rate-mirrors"\n')
             (bin_dir / "pacman").write_text(
                 '#!/bin/bash\nprintf "pacman %s\\n" "$*" >>"$FIXTURE_LOG"\n'
                 'case $1 in\n  -Qqo|-Qoq) [[ $2 == "${0%/*}/genv" && -x $2 && $FIXTURE_OWNER ]] && '
@@ -966,7 +971,7 @@ printf 'after-hook %s\\n' "$mode" >>"$FIXTURE_LOG"
                 '  *) exit 95 ;;\nesac\n')
             for name in ("curl", "wget"):
                 (bin_dir / name).write_text(f'#!/bin/bash\nprintf "{name} %s\\n" "$*" >>"$FIXTURE_LOG"\nexit 96\n')
-            for name in ("curl", "wget", "pacman"):
+            for name in ("curl", "wget", "pacman", "sudo"):
                 (bin_dir / name).chmod(0o755)
             rc = {fixture / "home" / name: b"# user-owned startup file\n" for name in (".profile", ".bashrc", ".zshrc")}
             for path, data in rc.items():
@@ -1065,14 +1070,17 @@ printf 'after-hook %s\\n' "$mode" >>"$FIXTURE_LOG"
             return result, commands
 
     def test_non_cachyos_is_rejected_before_commands_run(self) -> None:
-        result, commands = self.run_bootstrap("arch")
-        self.assertNotEqual(0, result.returncode)
-        self.assertEqual([], commands)
-        self.assertIn("Unsupported OS", result.stdout + result.stderr)
+        for os_id in ('arch', 'cachyos-test'):
+            with self.subTest(os_id=os_id):
+                result, commands = self.run_bootstrap(os_id)
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual([], commands)
+                self.assertIn("Unsupported OS", result.stdout + result.stderr)
 
     def test_cachyos_bootstrap_installs_pinned_genv_and_applies_once(self) -> None:
         result, commands = self.run_bootstrap("cachyos")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual('sudo cachyos-rate-mirrors', commands[0])
         package_commands = [c for c in commands if c.startswith("paru ")]
         installs = [c for c in package_commands if "aur/genv-bin" in c.split()]
         self.assertEqual(1, len(installs))
