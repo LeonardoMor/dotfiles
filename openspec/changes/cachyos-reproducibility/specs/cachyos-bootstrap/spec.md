@@ -56,14 +56,14 @@ Bootstrap SHALL NOT expose, persist, or substitute secret values, and a required
 - **WHEN** 1Password CLI is installed but has no configured account
 - **THEN** bootstrap interactively adds and signs in to the account
 - **AND** it verifies the authenticated session before Chezmoi apply
-- **AND** each personal authentication attempt includes enrollment or sign-in and account verification; an unverified session is discarded, and at most three attempts are allowed in total before bootstrap stops without applying dotfiles or exposing credentials
+- **AND** personal bootstrap retries only unsuccessful enrollment or sign-in, at most three attempts total; a failed required read after successful sign-in stops deployment without asking for the password again
 
 #### Scenario: Personal CachyOS identity and first enrollment
 - **WHEN** a personal CachyOS machine initializes without a supplied name, email, or sign-in address
 - **THEN** Git uses `Leonardo Mora Castro <leomc145@gmail.com>` without prompting for those values
 - **AND** first enrollment of `my` passes `--address my.1password.com --email leomc145@gmail.com` to `op account add`; only 1Password prompts for secrets
-- **AND** personal sign-in, session verification, and public-key reads select `--account my.1password.com`; work-account selection is unchanged
-- **AND** init must read the personal public signing key from the authenticated `my` account before apply; a failed read aborts init
+- **AND** after prerequisites, personal bootstrap uses the 1Password CLI's shell session setup (or existing app integration) and verifies it by reading the public signing key with `--account my.1password.com` before starting Chezmoi
+- **AND** one successful authentication serves `chezmoi init --apply`, including native 1Password template reads and apply hooks; credentials from the calling environment are not passed through, and the session token is not written into config, command arguments or trace output
 - **AND** the work host retains its own name prompt, `cisco` enrollment and work email lookup, without personal enrollment arguments
 
 ### Requirement: Infinity remains read-only

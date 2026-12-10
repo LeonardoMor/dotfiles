@@ -51,6 +51,8 @@ Success means one invocation on installed no-desktop CachyOS delivers the curren
 
 ## Current reference and implementation (not yet accepted)
 
+Personal bootstrap now owns sign-in; unlike the earlier helper, it deliberately passes the new session to Chezmoi, templates and hooks. The earlier VM run failed after enrollment and does not verify this flow. For 7.1, capture one successful sign-in (no second template prompt), the pre-apply public-key check, subsequent template reads and the final bootstrap exit without recording session values.
+
 Read-only Infinity reference, 2026-12-09 17:42 UTC: its Chezmoi source was `fabb3a13ad68dea9761e593360a759b8a42ed518`; the later reviewed master tip differed only in `home/.chezmoidata/{brew,cask,npm}.toml`. All 505 expected Arch names were present in the installed pacman database. All six expected npm package manifests were present under the installed NVM Node v20.20.2 tree; the `vdf2json` pipx environment and `libtmux-mcp` uv inventory entry and executable were present. This comparison checked the named declarations, not every dependency or arbitrary installed tool. It is reference evidence, not evidence of a successful bootstrap or a comparison of every deployed config.
 
 Fresh-install delta from that observation: the owner approved the AUR replacements `dsearch-bin` → `dux-search-bin` and `greetd-dms-greeter-git` → `dux-greeter-git`. Both remain shared Paru declarations. On the installed guest, verify ownership of `/usr/bin/dsearch` and `/usr/bin/dms-greeter` and complete a graphical login with the new greeter.

@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 
 
@@ -1118,30 +1119,58 @@ class ServiceStateTest(unittest.TestCase):
 
 
 class BootstrapTest(unittest.TestCase):
+    add = 'op account add --shorthand my --address my.1password.com --email leomc145@gmail.com --signin'
+    signin = 'op signin --account my.1password.com'
+    discover = 'op account list --format=json'
+    verify = 'op read --account my.1password.com op://Private/personal_id_ed25519/public key'
+
     @staticmethod
     def write_guest_op(path: Path) -> None:
         """Create a fail-closed PATH stub in a disposable guest's fixture bin, never replace op."""
         with path.open("x", encoding="utf-8") as script:
-            script.write('''#!/bin/bash
-[[ ! $FIXTURE_LOG ]] || printf 'op %s\\n' "$*" >>"$FIXTURE_LOG"
+            script.write(r'''#!/bin/bash
+[[ ! $FIXTURE_LOG ]] || printf 'op %s\n' "$*" >>"$FIXTURE_LOG"
 [[ ! $FAIL_OP ]] || exit 1
-active() { [[ $APP_AUTH || -f $HOME/.fixture-app-unlocked || $OP_SESSION == fixture-session ]]; }
+active() {
+    [[ ! ${OP_SESSION+x}${OP_SERVICE_ACCOUNT_TOKEN+x}${OP_CONNECT_TOKEN+x} ]] || return 1
+    if [[ $APP_AUTH || -f $HOME/.fixture-app-unlocked ]]; then
+        [[ ! ${!OP_SESSION_@} ]]
+    else
+        [[ -f $HOME/.fixture-manual && ${!OP_SESSION_@} == OP_SESSION_fixture && $OP_SESSION_fixture == fixture-session ]]
+    fi
+}
+unlock() {
+    [[ ! ${OP_SESSION+x}${!OP_SESSION_@}${OP_SERVICE_ACCOUNT_TOKEN+x}${OP_CONNECT_TOKEN+x} ]] || return 1
+    if [[ $APP_SIGNIN ]]; then
+        touch "$HOME/.fixture-app-unlocked"
+    else
+        touch "$HOME/.fixture-manual" && printf 'export OP_SESSION_fixture="fixture-session"\n# CLI usage hint\n'
+        if [[ $EXTRA_STATEMENT ]]; then printf 'export UNRELATED=1\n'; fi
+    fi
+}
 case $* in
     whoami) exit 0 ;; # The wrong account is already signed in.
-    'whoami --account my.1password.com'|'whoami --account cisco') active && [[ ! $FAIL_VERIFY ]] ;;
-    'signin --account my.1password.com --raw')
-        [[ ${OP_SESSION:-} != fixture-invalid-session ]] || exit 1
-        [[ ! $FAIL_SIGNIN && ( ! $FIRST_TIME || -f $HOME/.fixture-op-added ) ]] || exit 1
-        if [[ $APP_SIGNIN ]]; then touch "$HOME/.fixture-app-unlocked"; else printf fixture-session; fi ;;
-    'account list --format=json') if [[ $FIRST_TIME && ! -f $HOME/.fixture-op-added ]]; then printf '[]'; else printf '[{"shorthand":"my"}]'; fi ;;
-    'account add --shorthand my --address my.1password.com --email leomc145@gmail.com --signin --raw')
-        if [[ $INVALID_ADD_SESSION ]]; then touch "$HOME/.fixture-op-added"; printf fixture-invalid-session; exit 0; fi
+    'account list --format=json')
+        if [[ $FIRST_TIME && ! -f $HOME/.fixture-op-added ]]; then printf '[]'; else
+            printf '[{"url":"%s","email":"leomc145@gmail.com","user_uuid":"bbbbbbbbbbbbbbbbbbbbbbbbbb","account_uuid":"aaaaaaaaaaaaaaaaaaaaaaaaaa","shorthand":"my"}]\n' "${FIXTURE_ACCOUNT_URL:-https://my.1password.com}"
+        fi ;;
+    'signin --account my.1password.com')
+        [[ $# == 3 && -t 0 && ! $FAIL_SIGNIN && ( ! $FIRST_TIME || -f $HOME/.fixture-op-added ) ]] && unlock ;;
+    'account add --shorthand my --address my.1password.com --email leomc145@gmail.com --signin')
+        [[ $# == 9 && -t 0 && ! $FAIL_ADD && ! -f $HOME/.fixture-op-added ]] || exit 1
         if [[ $PARTIAL_ADD ]]; then touch "$HOME/.fixture-op-added"; exit 1; fi
-        [[ $# == 10 && -t 0 && ! $FAIL_ADD ]] && touch "$HOME/.fixture-op-added" && printf fixture-session ;;
+        touch "$HOME/.fixture-op-added" && unlock ;;
+    'signout --account my.1password.com')
+        [[ -f $HOME/.fixture-manual ]] && active && rm "$HOME/.fixture-manual" ;;
+    'whoami --account cisco') [[ $OP_SESSION == fixture-session ]] ;;
     'account add --shorthand cisco --signin --raw') [[ $# == 6 && -t 0 ]] && printf fixture-session ;;
-    'read --account cisco op://Employee/workKey/add more/email') active && printf 'work@example.invalid' ;;
+    'read --account cisco op://Employee/workKey/add more/email') [[ $OP_SESSION == fixture-session ]] && printf 'work@example.invalid' ;;
     'read --account my.1password.com op://Private/personal_id_ed25519/public key')
-        active && [[ ! $FAIL_READ ]] && printf '%s\\n' "${FIXTURE_PUBLIC_KEY:?}" ;;
+        [[ $# == 4 && ! $FAIL_READ ]] && active && printf '%s\n' "${FIXTURE_PUBLIC_KEY:?}" ;;
+    'read --no-newline op://Private/personal_id_ed25519/public key --account aaaaaaaaaaaaaaaaaaaaaaaaaa')
+        [[ $# == 5 ]] && active && printf %s "${FIXTURE_PUBLIC_KEY:?}" ;;
+    'read --no-newline op://Private/fixture/label --account aaaaaaaaaaaaaaaaaaaaaaaaaa'|'read --account my.1password.com op://Private/fixture/label')
+        active && printf fixture-label ;;
     *) exit 99 ;;
 esac
 ''')
@@ -1155,6 +1184,9 @@ esac
         branch: str | None = None,
         real_identity: bool = False,
         app_signin: bool = False,
+        hostname: str = 'fixture-personal',
+        account_url: str = 'https://my.1password.com',
+        checkout: tuple[str, str, bool] | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory)
@@ -1162,17 +1194,35 @@ esac
             bin_dir.mkdir()
             log = fixture / "commands.log"
             os_release = fixture / "os-release"
+            (fixture / 'home').mkdir()
             os_release.write_text(f"ID={os_id}\n", encoding="utf-8")
             etc = fixture / "etc"
             etc.mkdir()
             os_release.rename(etc / "os-release")
 
+            repo = fixture / 'home/.local/share/chezmoi'
+            sparse = checkout is not None and checkout[0] != branch
+            if checkout:
+                ref, origin, dirty = checkout
+                repo.mkdir(parents=True)
+                setup = [['init', '--quiet', '--initial-branch', ref], ['remote', 'add', 'origin', origin]]
+                if sparse:
+                    setup.append(['sparse-checkout', 'set', '--no-cone', '/.chezmoiroot'])
+                    shutil.copy(ROOT / '.chezmoiroot', repo)
+                for args in setup:
+                    subprocess.run(sandbox_command(fixture, ['git', '-C', str(repo), *args],
+                                                   {'HOME': str(fixture / 'home'), 'PATH': '/usr/bin'}), check=True)
+                if dirty:
+                    (repo / 'untracked').touch()
+
+            tree_query = '[[ $# == 2 && $1 == execute-template && $2 == "{{ .chezmoi.workingTree }}" ]]'
             for command in ("paru", "chezmoi"):
                 script = bin_dir / command
                 script.write_text(
                     "#!/usr/bin/env bash\n"
                     f"printf '%s\\n' \"{command} $*\" >>{log!s}\n"
-                    "[[ ! ${OP_SESSION+x}${!OP_SESSION_@}${OP_SERVICE_ACCOUNT_TOKEN+x}${OP_CONNECT_TOKEN+x} ]] || exit 90\n"
+                    f'if {tree_query}; then printf "%s\\n" "$HOME/.local/share/chezmoi"; exit 0; fi\n'
+                    "[[ ${0##*/} != paru || ! ${OP_SESSION+x}${!OP_SESSION_@}${OP_SERVICE_ACCOUNT_TOKEN+x}${OP_CONNECT_TOKEN+x} ]] || exit 90\n"
                     f"exit {1 if command in failing_commands else 0}\n",
                     encoding="utf-8",
                 )
@@ -1188,22 +1238,41 @@ esac
                 source.mkdir()
                 shutil.copy(ROOT / '.chezmoiroot', source)
                 source_home = source / 'home'
-                # Only the production identity targets and a harmless after-hook, no remote checkout.
+                # Apply real identity templates, but no production hooks or remote checkout.
                 for name in (".chezmoi.toml.tmpl", "dot_config/git/config.tmpl", "dot_config/git/allowed_signers.tmpl",
                              "dot_ssh/private_authorized_keys.tmpl"):
                     dest = source_home / name
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy(HOME_SOURCE / name, dest)
-                shutil.copytree(HOME_SOURCE / ".chezmoitemplates", source_home / ".chezmoitemplates")
+                shutil.copytree(HOME_SOURCE / ".chezmoitemplates", source_home / ".chezmoitemplates",
+                                ignore=shutil.ignore_patterns('cachyos-public-identity.sh'))
+                (source_home / 'fixture-label.tmpl').write_text('{{ onepasswordRead "op://Private/fixture/label" .personalVaultSelector }}')
                 (source_home / 'run_after_check.sh').write_text(
-                    '#!/bin/bash\n[[ ! ${OP_SESSION+x}${!OP_SESSION_@}${OP_SERVICE_ACCOUNT_TOKEN+x}${OP_CONNECT_TOKEN+x} ]] || exit 91\n'
-                    f'printf "after-hook\\n" >>{log}\n')
+                    '''#!/bin/bash
+[[ ! ${OP_SESSION+x}${OP_SERVICE_ACCOUNT_TOKEN+x}${OP_CONNECT_TOKEN+x} ]] || exit 91
+if [[ $APP_AUTH || $APP_SIGNIN ]]; then
+    [[ ! ${!OP_SESSION_@} ]] || exit 91
+    mode=app
+else
+    [[ ${!OP_SESSION_@} == OP_SESSION_fixture && $OP_SESSION_fixture == fixture-session ]] || exit 91
+    mode=manual
+fi
+[[ $(op read --account my.1password.com op://Private/fixture/label) == fixture-label ]] || exit 92
+printf 'after-hook %s\\n' "$mode" >>"$FIXTURE_LOG"
+''')
                 shutil.copy2(chezmoi, bin_dir / 'chezmoi-real')
+                if sparse:
+                    # A sparse checkout can retain .chezmoiroot while omitting the directory it names.
+                    old_path = subprocess.check_output(sandbox_command(fixture, [str(bin_dir / 'chezmoi-real'), 'source-path'],
+                                                                       {'HOME': str(fixture / 'home'), 'PATH': '/usr/bin'}), text=True)
+                    self.assertEqual(repo / 'home', Path(old_path.strip()))
+                    self.assertFalse((repo / 'home').exists())
                 (bin_dir / 'chezmoi').write_text(
                     f'#!/bin/bash\nprintf "chezmoi %s\\n" "$*" >>{log}\n'
+                    f'if {tree_query}; then exec chezmoi-real "$@"; fi\n'
+                    '[[ $1 == init ]] || exit 93\n'
                     f'exec chezmoi-real --no-tty --source {source} --use-builtin-git=true init --apply '
                     "--promptChoice 'External monitor profile=none' </dev/null\n")
-                (fixture / 'home').mkdir()
 
             installer = fixture / "declarch-installer.sh"
             installer.write_text(
@@ -1240,21 +1309,20 @@ esac
 
             sandbox = sandbox_command(
                 fixture,
-                ["/usr/bin/bash", "/repo/.bootstrap/bootstrap.sh"],
+                ['--unshare-uts', '--hostname', hostname, '/usr/bin/bash', '-x', '/repo/.bootstrap/bootstrap.sh'],
                 {
                     **({"BRANCH": branch} if branch else {}),
-                    **({"OP_SESSION": "inherited", "OP_SESSION_other": "other", "OP_CONNECT_TOKEN": "connect",
-                        "OP_SERVICE_ACCOUNT_TOKEN": "service"} if real_identity else {}),
+                    "OP_SESSION": "fixture-caller-session", "OP_SESSION_other": "fixture-other-session",
+                    "OP_CONNECT_TOKEN": "fixture-connect-token", "OP_SERVICE_ACCOUNT_TOKEN": "fixture-service-token",
                     "FIRST_TIME": "1" if first_time_account else "",
+                    "FIXTURE_ACCOUNT_URL": account_url,
                     "APP_SIGNIN": "1" if app_signin else "",
-                    "FAIL_VERIFY": "1" if "verify" in failing_commands else "",
                     "FAIL_OP": "1" if "op" in failing_commands else "",
                     "FAIL_SIGNIN": "1" if "signin" in failing_commands else "",
                     "FAIL_ADD": "1" if "add" in failing_commands else "",
                     "PARTIAL_ADD": "1" if "partial-add" in failing_commands else "",
-                    "INVALID_ADD_SESSION": "1" if "invalid-session" in failing_commands else "",
-                    "CACHYOS_TRACE_OP_COMMANDS": "1" if "trace-op" in failing_commands else "",
                     "FAIL_READ": "1" if "read" in failing_commands else "",
+                    "EXTRA_STATEMENT": "1" if "unexpected-export" in failing_commands else "",
                     "FIXTURE_LOG": str(log),
                     "FIXTURE_PUBLIC_KEY": "ssh-ed25519 fixture-public",
                     "DECLARCH_FIXTURE_INSTALLER": str(installer),
@@ -1278,22 +1346,39 @@ esac
                 text=True,
                 capture_output=True,
                 check=False,
-                timeout=15,
+                timeout=60,
             )
             try:
                 self.assertEqual("unchanged\n", canary.read_text(encoding="utf-8"))
             finally:
                 canary.unlink(missing_ok=True)
             commands = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+            signouts = [c for c in commands if c.startswith('op signout')]
+            if signouts:
+                self.assertEqual(['op signout --account my.1password.com'], signouts)
+                self.assertFalse(app_signin or hostname == 'LMORACAS-M-D6L6')
+                self.assertIn(self.verify, commands[:commands.index(signouts[0])])
             if real_identity:
-                self.assertNotIn("fixture-session", result.stdout + result.stderr + "\n".join(commands))
                 dest = fixture / 'home'
                 config = dest / '.config/chezmoi/chezmoi.toml'
-                if set(failing_commands).intersection(('op', 'add', 'signin', 'verify', 'read')):
-                    self.assertFalse(config.exists(), 'authentication must fail during init, before apply')
+                config_text = config.read_text() if config.exists() else ''
+                evidence = result.stdout + result.stderr + '\n'.join(commands) + config_text
+                for token in ('fixture-session', 'fixture-caller-session', 'fixture-other-session',
+                              'fixture-connect-token', 'fixture-service-token'):
+                    self.assertFalse(token in evidence, 'credential appeared in output, trace, argv, or config')
+                if set(failing_commands).intersection(('op', 'add', 'signin', 'read')):
+                    self.assertFalse(config.exists(), 'authentication must fail before init')
+                    self.assertFalse(any(c.startswith('chezmoi init ') for c in commands))
                 self.assertEqual(result.returncode == 0, (dest / '.ssh/authorized_keys').exists())
                 if result.returncode == 0:
-                    self.assertNotIn('fixture-session', config.read_text())
+                    settings = tomllib.loads(config_text)
+                    self.assertIs(settings['onepassword']['prompt'], False)
+                    self.assertEqual('leomc145@gmail.com', settings['data']['personalVaultSelector'])
+                    self.assertEqual('fixture-label', (dest / 'fixture-label').read_text())
+                    hook = 'after-hook app' if app_signin else 'after-hook manual'
+                    self.assertEqual(1, commands.count(hook))
+                    if signouts:
+                        self.assertLess(commands.index(hook), commands.index(signouts[0]))
                     self.assertEqual('ssh-ed25519 fixture-public', (dest / '.ssh/authorized_keys').read_text().strip())
                     self.assertEqual('leomc145@gmail.com ssh-ed25519 fixture-public', (dest / '.config/git/allowed_signers').read_text().strip())
                     for field, expected in [('name', 'Leonardo Mora Castro'), ('email', 'leomc145@gmail.com'),
@@ -1303,7 +1388,8 @@ esac
                         ], text=True).strip())
                     subprocess.run(sandbox_command(fixture, [str(bin_dir / 'chezmoi-real'), '--source', str(fixture / 'source'), 'apply'], {
                         'HOME': str(dest), 'PATH': f'{bin_dir}:/usr/bin', 'FIXTURE_PUBLIC_KEY': 'ssh-ed25519 rotated', 'APP_AUTH': '1',
-                    }), check=True, capture_output=True, timeout=15)
+                        'FIXTURE_LOG': str(log),
+                    }), check=True, capture_output=True, timeout=60)
                     self.assertEqual('ssh-ed25519 rotated', (dest / '.ssh/authorized_keys').read_text().strip())
             return result, commands
 
@@ -1329,7 +1415,7 @@ esac
             )
         )
         self.assertIn("declarch-installer 0.8.2", commands)
-        apply_commands = [command for command in commands if command.startswith("chezmoi ")]
+        apply_commands = [command for command in commands if command.startswith("chezmoi init ")]
         self.assertEqual(1, len(apply_commands))
         self.assertEqual("chezmoi init --apply --branch master LeonardoMor", apply_commands[0])
 
@@ -1338,23 +1424,55 @@ esac
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("chezmoi init --apply --branch validation/cachyos-reproducibility LeonardoMor", commands)
 
+    def test_existing_checkout_is_verified_before_signin(self) -> None:
+        branch = 'validation/cachyos-reproducibility'
+        origin = 'https://github.com/LeonardoMor/dotfiles.git'
+        for ref, remote, dirty, valid in (
+            (branch, origin, False, True), ('master', origin, False, False),
+            (branch, 'https://example.invalid/other.git', False, False), (branch, origin, True, False),
+        ):
+            with self.subTest(ref=ref, remote=remote, dirty=dirty):
+                result, commands = self.run_bootstrap('cachyos', branch=branch, checkout=(ref, remote, dirty), real_identity=ref != branch)
+                self.assertIn('chezmoi execute-template {{ .chezmoi.workingTree }}', commands)
+                if ref != branch:
+                    self.assertIn('not on the requested branch', result.stdout + result.stderr)
+                self.assertEqual(valid, result.returncode == 0, result.stdout + result.stderr)
+                self.assertEqual(valid, any(c.startswith('op ') for c in commands))
+                self.assertEqual(valid, f'chezmoi init --apply --branch {branch} LeonardoMor' in commands)
+
     def test_declarch_installer_checksum_failure_is_propagated(self) -> None:
         result, commands = self.run_bootstrap("cachyos", ("sha256sum",))
         self.assertNotEqual(0, result.returncode)
         self.assertFalse(any(command.startswith("chezmoi ") for command in commands))
         self.assertNotIn("declarch-installer 0.8.2", commands)
+        self.assertFalse(any(c.startswith('op ') for c in commands))
 
     def test_first_time_onepassword_account_is_added_and_verified(self) -> None:
         result, commands = self.run_bootstrap("cachyos", first_time_account=True, real_identity=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("op signin --account my.1password.com --raw", commands)
-        self.assertIn("op account add --shorthand my --address my.1password.com --email leomc145@gmail.com --signin --raw", commands)
-        self.assertEqual(4, commands.count("op whoami --account my.1password.com"))
-        self.assertIn("after-hook", commands)
+        self.assertEqual([self.add],
+                         [c for c in commands if c.startswith(('op account add ', 'op signin '))])
+        self.assertLess(commands.index('declarch-installer 0.8.2'), commands.index(self.discover))
+        self.assertLess(commands.index(self.add), commands.index(self.verify))
+        self.assertLess(commands.index(self.verify), commands.index('chezmoi init --apply --branch master LeonardoMor'))
+        self.assertIn('op read --no-newline op://Private/personal_id_ed25519/public key --account aaaaaaaaaaaaaaaaaaaaaaaaaa', commands)
+        self.assertIn('op read --no-newline op://Private/fixture/label --account aaaaaaaaaaaaaaaaaaaaaaaaaa', commands)
+        self.assertIn('after-hook manual', commands)
+
+    def test_work_bootstrap_skips_personal_auth(self) -> None:
+        for hostname in ('LMORACAS-M-D6L6', 'LMORACAS-M-D6L6.example.invalid'):
+            with self.subTest(hostname=hostname):
+                result, commands = self.run_bootstrap('cachyos', hostname=hostname)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn('chezmoi init --apply --branch master LeonardoMor', commands)
+                self.assertFalse(any(c.startswith('op ') for c in commands))
 
     def test_work_host_init_keeps_work_enrollment_and_identity(self) -> None:
-        import tomllib
+        for hostname in ('LMORACAS-M-D6L6', 'LMORACAS-M-D6L6.example.invalid'):
+            with self.subTest(hostname=hostname):
+                self.check_work_init(hostname)
 
+    def check_work_init(self, hostname: str) -> None:
         chezmoi = os.getenv('CHEZMOI_BIN') or shutil.which('chezmoi')
         if not chezmoi:
             self.skipTest('chezmoi required for the work init fixture')
@@ -1365,12 +1483,12 @@ esac
             shutil.copy2(chezmoi, fixture / 'chezmoi')
             self.write_guest_op(fixture / 'op')
             log = fixture / 'calls'
-            init = sandbox_command(fixture, ['--unshare-uts', '--hostname', 'LMORACAS-M-D6L6',
+            init = sandbox_command(fixture, ['--unshare-uts', '--hostname', hostname,
                 'chezmoi', '--no-tty', '--source', '/repo', '--use-builtin-git=true', 'init',
                 '--promptString', 'Full name=Work Fixture', '--promptChoice', 'External monitor profile=none'],
                 {'HOME': directory, 'PATH': f'{fixture}:/usr/bin', 'FIRST_TIME': '1', 'FIXTURE_LOG': str(log)})
             result = subprocess.run(['script', '--quiet', '--return', '--command', shlex.join(init), '/dev/null'],
-                                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             config = (fixture / '.config/chezmoi/chezmoi.toml').read_text()
             data = tomllib.loads(config)['data']
@@ -1381,48 +1499,54 @@ esac
                 'op read --account cisco op://Employee/workKey/add more/email'])
             self.assertNotIn('fixture-session', config + result.stdout + result.stderr)
 
-    def test_op_trace_shows_commands_without_session_values(self) -> None:
-        result, _ = self.run_bootstrap('cachyos', ('trace-op', 'invalid-session'), first_time_account=True, real_identity=True)
-        output = result.stdout + result.stderr
-        self.assertEqual(0, result.returncode, output)
-        self.assertIn('+ command op whoami --account my.1password.com', output)
-        self.assertIn('+ command op signin --account my.1password.com --raw', output)
-        for token in ('fixture-session', 'fixture-invalid-session'):
-            self.assertNotIn(token, output)
-
-    def test_enrollment_success_with_unverified_session_retries(self) -> None:
-        result, commands = self.run_bootstrap('cachyos', ('invalid-session',), first_time_account=True, real_identity=True)
+    def test_existing_account_signs_in_once_under_bash_x(self) -> None:
+        result, commands = self.run_bootstrap('cachyos', real_identity=True, account_url='my.1password.com')
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(1, sum(c.startswith('op account add ') for c in commands))
-        self.assertIn('1Password: sign-in attempt 2 of 3', result.stderr + result.stdout)
-        self.assertNotIn('fixture-invalid-session', result.stderr + result.stdout)
-        self.assertEqual(1, commands.count('after-hook'))
+        self.assertEqual([self.signin], [c for c in commands if c.startswith(('op account add ', 'op signin '))])
+        self.assertIn('after-hook manual', commands)
 
     def test_partial_account_add_retries_signin_without_duplicate_enrollment(self) -> None:
         result, commands = self.run_bootstrap('cachyos', ('partial-add',), first_time_account=True, real_identity=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(1, sum(c.startswith('op account add ') for c in commands))
-        self.assertIn('op signin --account my.1password.com --raw', commands)
-        self.assertEqual(1, commands.count('after-hook'))
+        before_apply = commands[:commands.index('chezmoi init --apply --branch master LeonardoMor')]
+        self.assertEqual([self.add, self.signin], [c for c in commands if c.startswith(('op account add ', 'op signin '))])
+        self.assertIn(self.discover, before_apply[before_apply.index(self.add) + 1:before_apply.index(self.signin)])
+        self.assertLess(before_apply.index(self.signin), before_apply.index(self.verify))
+        diagnostics = result.stdout + result.stderr
+        self.assertLess(diagnostics.index('sign-in attempt 1 of 3'), diagnostics.index('sign-in attempt 2 of 3'))
+        self.assertLess(diagnostics.index('sign-in attempt 2 of 3'), diagnostics.index('checking the personal public signing key'))
 
     def test_unavailable_onepassword_fails_closed(self) -> None:
-        for failure in ("op", "add", "signin", "verify", "read"):
+        for failure in ("op", "add", "signin"):
             with self.subTest(failure=failure):
                 result, commands = self.run_bootstrap("cachyos", (failure,), first_time_account=failure == 'add', real_identity=True)
                 self.assertNotEqual(0, result.returncode)
                 self.assertIn("1Password", result.stdout + result.stderr)
-                self.assertNotIn("after-hook", commands)
-                if failure in ('add', 'signin', 'verify'):
-                    prefix = 'op account add ' if failure == 'add' else 'op signin '
-                    self.assertEqual(3, sum(c.startswith(prefix) for c in commands))
-                if failure == "signin":
-                    self.assertFalse(any(c.startswith('op account add ') for c in commands))
+                attempts = [c for c in commands if c.startswith(('op account add ', 'op signin '))]
+                self.assertEqual({'op': [], 'add': [self.add] * 3, 'signin': [self.signin] * 3}[failure], attempts)
+                self.assertNotIn(self.verify, commands)
+
+    def test_read_failure_after_success_never_reprompts(self) -> None:
+        for first_time, expected in ((True, self.add), (False, self.signin)):
+            with self.subTest(first_time=first_time):
+                result, commands = self.run_bootstrap('cachyos', ('read',), first_time_account=first_time, real_identity=True)
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual([expected, self.verify], [c for c in commands if c.startswith(('op account add ', 'op signin ', 'op read '))])
+
+    def test_unexpected_shell_output_stops_before_vault_read(self) -> None:
+        result, commands = self.run_bootstrap('cachyos', ('unexpected-export',), real_identity=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('cannot initialize the session', result.stdout + result.stderr)
+        self.assertNotIn(self.verify, commands)
+        self.assertEqual(1, commands.count(self.signin))
 
     def test_app_unlock_is_verified_without_a_manual_token(self) -> None:
-        result, commands = self.run_bootstrap("cachyos", real_identity=True, app_signin=True)
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(1, commands.count("op signin --account my.1password.com --raw"))
-        self.assertFalse(any(c.startswith('op account add ') for c in commands))
+        for first_time, expected in ((True, self.add), (False, self.signin)):
+            with self.subTest(first_time=first_time):
+                result, commands = self.run_bootstrap('cachyos', first_time_account=first_time, real_identity=True, app_signin=True)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual([expected], [c for c in commands if c.startswith(('op account add ', 'op signin '))])
+                self.assertIn('after-hook app', commands)
 
     def test_apply_failure_is_propagated(self) -> None:
         result, commands = self.run_bootstrap("cachyos", ("chezmoi",))

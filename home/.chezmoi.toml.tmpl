@@ -28,22 +28,22 @@ args = [
 autoPush = true
 commitMessageTemplate = {{ print "{{ promptString \"Commit message\" }}" | quote }}
 
-[onepassword]
-prompt = true
-
 {{ $osid := .chezmoi.os -}}
 {{ if hasKey .chezmoi.osRelease "id" -}}
 {{   $osid = printf "%s-%s" .chezmoi.os .chezmoi.osRelease.id -}}
 {{ end -}}
+{{ $workHost := "LMORACAS-M-D6L6" -}}
+{{ $work := eq .chezmoi.hostname $workHost -}}
+{{ $personalCachyOS := and (eq $osid "linux-cachyos") (not $work) -}}
+[onepassword]
+prompt = {{ not $personalCachyOS }}
+
 {{ $identityLookup := joinPath .chezmoi.sourceDir ".chezmoitemplates/cachyos-public-identity.sh" -}}
-{{ if eq $osid "linux-cachyos" -}}
+{{ if and (eq $osid "linux-cachyos") $work -}}
 [secret]
 command = "bash"
 args = [{{ $identityLookup | quote }}]
 {{ end -}}
-{{ $workHost := "LMORACAS-M-D6L6" -}}
-{{ $work := eq .chezmoi.hostname $workHost -}}
-{{ $personalCachyOS := and (eq $osid "linux-cachyos") (not $work) -}}
 {{ $name := "Leonardo Mora Castro" -}}
 {{ if not $personalCachyOS -}}
 {{   $name = promptStringOnce . "name" "Full name" -}}
@@ -63,10 +63,8 @@ vaultsDir = {{ joinPath .chezmoi.homeDir "Projects" | quote }}
 monitorProfile = {{ $monitorProfile | quote }}
 monitorModel = {{ $monitorModel | quote }}
 {{ if $personalCachyOS -}}
-{{ $email := "leomc145@gmail.com" -}}
-{{ $_ := output "bash" $identityLookup "my" "op://Private/personal_id_ed25519/public key" "enroll" "--address" "my.1password.com" "--email" $email -}}
-identityAccount = "my"
-email = {{ $email | quote }}
+personalVaultSelector = "leomc145@gmail.com"
+email = "leomc145@gmail.com"
 {{ else if eq $osid "linux-cachyos" -}}
 identityAccount = "cisco"
 email = {{ output "bash" $identityLookup "cisco" "op://Employee/workKey/add more/email" "enroll" | quote }}
