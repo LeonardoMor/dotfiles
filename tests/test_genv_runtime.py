@@ -47,6 +47,82 @@ class GenvRuntimeTest(unittest.TestCase):
         self.assertNotIn('test-only-secret', result.stdout + result.stderr)
         return result
 
+    def test_smoke_bootstrap_only_installs_required_prerequisites(self):
+        (self.bin / 'uname').unlink()
+        self.stub('uname', 'if [[ $1 == -n ]]; then echo "$FIXTURE_HOST"; else exec /usr/bin/uname "$@"; fi')
+        self.stub('paru', 'exit 17')  # Stop before any subsequent install or authentication.
+        for host in ('cachy-validation', 'cachy-validation.local'):
+            with self.subTest(host=host):
+                self.env['FIXTURE_HOST'] = host
+                self.log.write_text('')
+                result = self.invoke('/bin/bash', '/repo/.bootstrap/bootstrap.sh')
+                self.assertIn('Failed to install bootstrap prerequisites', result.stderr)
+                argv, = [line.split() for line in self.log.read_text().splitlines() if line.startswith('paru ')]
+                names = {arg for arg in argv[1:] if not arg.startswith('-')}
+                self.assertEqual(names, {'1password-cli', 'chezmoi', 'curl', 'git'} if host == 'cachy-validation'
+                                 else {'1password', '1password-cli', 'chezmoi', 'curl', 'nvm', 'python-pipx', 'uv'})
+
+    def test_early_sysupgrades_preserve_unrelated_packages(self):
+        if not all(shutil.which(tool) for tool in ('paru', 'pacman', 'repo-add', 'bsdtar')):
+            self.skipTest('requires native Arch package tools')
+
+        def native(*args, check=True):
+            cmd = sandbox_command(self.root, ['--unshare-user', '--uid', '0', '--gid', '0', *args],
+                                  {'HOME': str(self.home), 'PATH': '/usr/bin', 'LC_ALL': 'C', 'TMPDIR': str(self.root)})
+            result = subprocess.run(cmd, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=30)
+            if check:
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result
+
+        def package(name, version='1-1', metadata=''):
+            (self.root / '.PKGINFO').write_text(f'pkgname = {name}\npkgver = {version}\narch = any\n'
+                                                f'pkgdesc = fixture\nsize = 0\nbuilddate = 1\n{metadata}')
+            path = self.root / f'{name}-{version}-any.pkg.tar'
+            native('bsdtar', '-cf', path, '-C', self.root, '.PKGINFO')
+            return path
+
+        db = self.root / 'db'
+        cache = self.root / 'cache'
+        cache.mkdir()
+        (self.root / 'etc/paru.conf').write_text('[bin]\nSudo = /usr/bin/env\n')  # Already root in the namespace.
+        (self.root / 'etc/pacman.conf').write_text(
+            f'[options]\nArchitecture = auto\nSigLevel = Never\nRootDir = {self.root}\nDBPath = {db}\n'
+            f'CacheDir = {cache}\nLogFile = {self.root}/pacman.log\nDisableSandbox\n'
+            f'[fixture]\nServer = file://{self.root}\n[base]\nServer = file://{self.root}\n')
+        smoke = ('1password-cli', 'chezmoi', 'curl', 'git')
+        legacy, blocker, old = (package(n) for n in ('legacy', 'blocker', 'updatable'))
+        native('repo-add', self.root / 'base.db.tar.gz', legacy, blocker)
+        native('repo-add', self.root / 'fixture.db.tar.gz', package('successor', metadata='replaces = legacy\n'),
+               package('updatable', '2-1'), *(package(n, metadata='conflict = blocker\n') for n in ('paru', *smoke)))
+
+        self.stub('sudo', 'exit 17')
+        for manager, targets in (('pacman', ('paru',)), ('paru', smoke)):
+            if manager == 'paru':
+                self.stub('paru', 'exit 17')
+            self.log.write_text('')
+            self.invoke('--unshare-uts', '--hostname', 'cachy-validation', '/bin/bash', '/repo/.bootstrap/bootstrap.sh')
+            call, = self.log.read_text().splitlines()
+            argv = call.removeprefix('sudo ').split()
+            self.assertEqual(manager, argv[0])
+            for conflict in (False, True):
+                with self.subTest(manager=manager, conflict=conflict):
+                    db.mkdir()
+                    native('pacman', '-Sy')  # Paru classifies repo targets before its early upgrade.
+                    native('pacman', '-U', '--noconfirm', legacy, old, *([blocker] if conflict else []))
+                    result = native(*argv, check=False)
+                    output = result.stdout + result.stderr
+                    self.assertIn('Synchronizing package databases', output)
+                    self.assertIn('Replace legacy with fixture/successor?', output)
+                    if conflict:
+                        self.assertIn('Remove blocker?', output)
+                        self.assertNotEqual(0, result.returncode, output)
+                        expected = {'legacy 1-1', 'updatable 1-1', 'blocker 1-1'}
+                    else:
+                        self.assertEqual(0, result.returncode, output)
+                        expected = {'legacy 1-1', 'updatable 2-1', *(f'{n} 1-1' for n in targets)}
+                    self.assertEqual(expected, set(native('pacman', '-Q').stdout.splitlines()), output)
+                shutil.rmtree(db)
+
     def test_bootstrap_verifies_postprocessed_genv_against_the_package_mtree(self):
         self.stub('paru', 'exit 0')
         self.stub('op', 'exit 92')

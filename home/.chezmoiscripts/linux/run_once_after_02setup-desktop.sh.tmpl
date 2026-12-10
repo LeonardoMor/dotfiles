@@ -15,6 +15,7 @@ if ! grep -q pam_gnome_keyring "$GREETD_PAM"; then
     sudo sed -i '/^session.*include.*system-local-login/a session    optional     pam_gnome_keyring.so' "$GREETD_PAM" || \
         emit f 'Failed to add the greetd keyring session hook' 1
 fi
+{{- if ne .chezmoi.fqdnHostname "cachy-validation" }}
 
 sudo install -d /etc/udev/rules.d || emit f 'Failed to create /etc/udev/rules.d' 1
 getent group uinput >/dev/null || sudo groupadd --system uinput || emit f 'Failed to create the uinput group' 1
@@ -30,8 +31,12 @@ sudo systemctl enable --now \
     bluetooth.service \
     cups.socket \
     cups.path || emit f 'Failed to activate workstation services' 1
+{{- end }}
 
 systemctl --user daemon-reload || emit f 'Failed to reload user services' 1
+{{- if eq .chezmoi.fqdnHostname "cachy-validation" }}
+systemctl --user enable dms.service hyprpolkitagent.service || emit f 'Failed to enable user services' 1
+{{- else }}
 systemctl --user enable \
     dms.service \
 {{- if ne .chezmoi.hostname "infinity" }}
@@ -40,6 +45,7 @@ systemctl --user enable \
     kanata-switcher.service \
 {{- end }}
     openrazer-daemon.service || emit f 'Failed to enable user services' 1
+{{- end }}
 {{- end -}}
 
 {{/*

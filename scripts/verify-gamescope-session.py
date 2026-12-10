@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as source:
     assert render(dropin, 'other') == ''
 
     units = root / 'home/dot_config/systemd/user'
-    desktop = (units / 'hyprland-session.target').read_text()
+    desktop = render(units / 'hyprland-session.target.tmpl')
     kanata = render(units / 'kanata.service.tmpl')
     assert 'graphical-session-pre.target' in desktop
     assert 'kanata.service kanata-switcher.service' in desktop

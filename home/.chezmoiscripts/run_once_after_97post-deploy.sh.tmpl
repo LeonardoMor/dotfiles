@@ -1,4 +1,4 @@
-{{- if ne .chezmoi.os "windows" -}}
+{{- if and (ne .chezmoi.os "windows") (or (ne .osid "linux-cachyos") (ne .chezmoi.fqdnHostname "cachy-validation")) -}}
 #!/usr/bin/env bash
 
 source "$HOME/.profile"

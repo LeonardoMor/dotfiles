@@ -46,7 +46,7 @@ fi
 
 prepend2PATH "{{ .brewPrefix }}/opt/gnu-getopt/bin"
 
-{{ else if eq .chezmoi.osRelease.idLike "arch" -}}
+{{ else if and (eq .chezmoi.osRelease.idLike "arch") (not (and (eq (get . "osid") "linux-cachyos") (eq .chezmoi.fqdnHostname "cachy-validation"))) -}}
 source /usr/share/nvm/init-nvm.sh
 {{ end -}}
 

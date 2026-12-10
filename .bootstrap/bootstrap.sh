@@ -47,20 +47,20 @@ source /etc/os-release || emit f 'Failed to read /etc/os-release' 1
 unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
 [[ $(uname -m) == x86_64 ]] || emit f 'This bootstrap requires x86_64' 1
 
+# --ask=2 flips pacman's default Yes only for ALPM_QUESTION_REPLACE_PKG.
 if ! is-installed paru; then
     emit i 'Installing paru from the CachyOS repository'
-    sudo pacman --sync --refresh --sysupgrade --needed --noconfirm paru || emit f 'Failed to install paru' 1
+    sudo pacman --sync --refresh --sysupgrade --needed --noconfirm --ask=2 paru || emit f 'Failed to install paru' 1
 fi
 
 emit i 'Installing bootstrap prerequisites'
-paru --sync --refresh --sysupgrade --needed --noconfirm \
-    1password \
-    1password-cli \
-    chezmoi \
-    curl \
-    nvm \
-    python-pipx \
-    uv || emit f 'Failed to install bootstrap prerequisites' 1
+host=$(uname -n) || emit f 'Cannot determine the bootstrap host' 1
+if [[ $host == cachy-validation ]]; then
+    prerequisites=(1password-cli chezmoi curl git)
+else
+    prerequisites=(1password 1password-cli chezmoi curl nvm python-pipx uv)
+fi
+paru --sync --refresh --sysupgrade --needed --noconfirm --ask=2 "${prerequisites[@]}" || emit f 'Failed to install bootstrap prerequisites' 1
 
 if pacman -Q genv >/dev/null 2>&1; then
     genv_package=genv
@@ -80,7 +80,6 @@ integrity=$(LC_ALL=C pacman -Qkk "$genv_package") && [[ $integrity == "$genv_pac
     emit f "GENV package integrity check failed: ${integrity:-$genv_package}" 1
 version=$("$genv_bin" version) && [[ ${version%%$'\n'*} == "genv $GENV_VERSION" ]] || emit f 'GENV version mismatch' 1
 
-host=$(uname -n) || emit f 'Cannot determine the bootstrap host' 1
 if [[ ${host%%.*} != LMORACAS-M-D6L6 ]]; then
     # Never trace the CLI's shell export, including when invoked with bash -x.
     set +x

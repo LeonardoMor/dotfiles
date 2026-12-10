@@ -43,3 +43,27 @@ The bootstrap SHALL provision tools through native configuration without a secon
 - **WHEN** the required tools are present and configured after a clean bootstrap
 - **THEN** no last-tool removal, native prune, package replacement or Git maintenance exercise is needed to accept package installation
 - **AND** optional maintenance behavior remains separate and no real credentials or production remote are used during guest testing
+
+### Requirement: Convert the server settings package on a workstation install
+Provisioning SHALL replace only `cachyos-server-settings` with the official `cachyos-settings` when the former is installed on the target CachyOS workstation or smoke guest. This is not authorization to resolve arbitrary package conflicts.
+
+#### Scenario: Headless installation includes the conflicting server profile
+- **WHEN** the exact server settings package is installed and workstation provisioning is requested
+- **THEN** install the workstation settings before GENV applies the declared packages, without accepting any other removal
+- **AND** fail if the transaction cannot safely complete; do not report the workstation provisioned
+
+#### Scenario: Ordinary workstation has no server settings package
+- **WHEN** the server settings package is absent
+- **THEN** do not perform a replacement; keep normal declaration-based provisioning and repeat-apply behavior
+
+### Requirement: Minimal desktop smoke manifest
+Chezmoi SHALL select a reduced package manifest only for `.osid == "linux-cachyos"` with the exact guest hostname `cachy-validation`. The production inventory and its native owners remain unchanged.
+
+#### Scenario: Named disposable guest
+- **WHEN** the approved test VM renders its package configuration
+- **THEN** its effective package list contains Git, workstation settings, and the dependencies needed for the authored Hyprland session and DMS greeter, without workstation-only games, hardware drivers or language-tool inventories
+- **AND** verify the selected native inventory; do not prune the full workstation state to construct a smoke profile
+
+#### Scenario: Nonmatching host or operating system
+- **WHEN** rendering Infinity, another ordinary CachyOS host, a similarly named guest, or the exact smoke hostname on another OS
+- **THEN** CachyOS workstations keep their full package declarations and other operating systems never select the CachyOS smoke manifest

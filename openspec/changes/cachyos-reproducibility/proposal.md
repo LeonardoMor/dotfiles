@@ -6,7 +6,7 @@ Leonardo wants a fresh, minimal CachyOS machine with no desktop to become his In
 
 - Use Infinity's maintained tools and effective authored settings as the reference. Start with the reviewed `master` snapshot `9c8d85fe6d4e8882b0a1f7e5913d643f336efd70`; reconcile differences with read-only Infinity evidence. Git alone does not prove live parity.
 - Install the tools, deploy their configuration, and provide the desktop/session setup they need in that one invocation. Honor the actual hardware/host guards; a different hostname must still receive the shared workstation setup.
-- Verify the result on a clean installed guest. Do not require package removal, prune, package editing/commit/push, or production deployment to pass this fresh-install test.
+- Verify the workstation on a clean installed guest. Reserve the exact CachyOS hostname `cachy-validation` for a faster desktop/greeter smoke test with a reduced package template. A smoke result does not establish full workstation parity. The only intentional package removal is the installed server settings package when converting to the workstation settings package; no general pruning or production deployment is in scope.
 
 ## Capabilities
 

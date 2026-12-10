@@ -1,4 +1,4 @@
-{{- if eq (get . "osid") "linux-cachyos" -}}
+{{- if and (eq (get . "osid") "linux-cachyos") (ne .chezmoi.fqdnHostname "cachy-validation") -}}
 #!/usr/bin/env python3
 from pathlib import Path
 from tempfile import TemporaryDirectory

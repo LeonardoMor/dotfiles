@@ -1,4 +1,4 @@
-{{- if eq .osid "linux-cachyos" -}}
+{{- if and (eq .osid "linux-cachyos") (ne .chezmoi.fqdnHostname "cachy-validation") -}}
 #!/usr/bin/env bash
 
 set +x

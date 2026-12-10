@@ -1,5 +1,9 @@
 {{- if eq .osid "linux-cachyos" -}}
+{{- if eq .chezmoi.fqdnHostname "cachy-validation" -}}
+smoke.json
+{{- else -}}
 {{- joinPath .chezmoi.sourceDir ".externally_modified" "genv" "genv.json" -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

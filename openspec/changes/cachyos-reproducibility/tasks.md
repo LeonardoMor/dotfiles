@@ -67,6 +67,12 @@ Fresh-install delta from that observation: the owner approved the AUR replacemen
 
 ## 7. Acceptance and Checkpoint
 
+`8af4fa6` installed 504 of the 505 declared Arch packages on the clean `cachy-validation` guest. Its pacman database records a hard conflict from `cachyos-server-settings 1.0.0-2` against `cachyos-settings`; Paru exited 1. The owner approved replacing that exact pair, not other removals. Subsequent runs using this hostname test only the reduced desktop/greeter profile. Keep 7.1 open until the full workstation inventory is exercised under a different ordinary hostname.
+
+- [ ] Verify exact settings transition and refusal of unrelated removals in isolation, and record its result on a clean guest.
+- [ ] Verify exact-host package rendering, native package inventory, greeter startup and graphical login for the smoke profile. Record observed states and gaps separately from full workstation acceptance.
+- [ ] For the full workstation run, verify the installed guest uses Limine and Btrfs and reboots from the same disk after bootstrap. The previous `261122` checkpoint used systemd-boot and ext4; it cannot close this gate.
+
 - [ ] 7.1 With separate explicit approval, run bootstrap on a disposable minimal-CachyOS machine and verify package, user-environment, and service convergence; if approval is not given, do not run it and record end-to-end convergence as unverified (`cachyos-bootstrap`: End-to-end acceptance boundary; `cachyos-service-state`: intended user/system services).
 - [ ] 7.2 Run an independent read-only review of the completed increment, resolve every blocking finding, and repeat affected checks; verify the final review result is approval.
 - [ ] 7.3 Commit only intended OpenSpec and implementation paths. Keep checkpoint PR #5 open during validation. After acceptance evidence and independent review, ask the owner before superseding #5 with a single merge candidate into `refactor`; verify the PR head/base, evidence, gaps and rollback instructions. Do not merge or deploy.

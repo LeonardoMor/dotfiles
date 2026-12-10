@@ -1,4 +1,4 @@
-{{ if and (ne .chezmoi.os "windows") (or (ne .osid "linux-cachyos") (eq (env "CHEZMOI_CLONE_PRIVATE_VAULTS") "1")) -}}
+{{ if and (ne .chezmoi.os "windows") (or (ne .osid "linux-cachyos") (and (ne .chezmoi.fqdnHostname "cachy-validation") (eq (env "CHEZMOI_CLONE_PRIVATE_VAULTS") "1"))) -}}
 #!/usr/bin/env bash
 
 source "$HOME/bin/utils.sh" || exit 1

@@ -49,7 +49,7 @@ args = [{{ $identityLookup | quote }}]
 {{   $name = promptStringOnce . "name" "Full name" -}}
 {{ end -}}
 {{- $monitorProfile := "none" -}}
-{{ if eq .chezmoi.os "linux" -}}
+{{ if and (eq .chezmoi.os "linux") (not (and (eq $osid "linux-cachyos") (eq .chezmoi.fqdnHostname "cachy-validation"))) -}}
 {{-   $monitorProfile = promptChoice "External monitor profile" (list "none" "alienware" "asus-vg248") -}}
 {{ end -}}
 {{- $monitorModel := "" -}}

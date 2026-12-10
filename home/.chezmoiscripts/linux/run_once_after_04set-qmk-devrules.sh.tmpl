@@ -1,4 +1,4 @@
-{{- if eq .osid "linux-cachyos" -}}
+{{- if and (eq .osid "linux-cachyos") (ne .chezmoi.fqdnHostname "cachy-validation") -}}
 {{- $digest := "07bc92419d44862d6be491b9d7c2d78480800035b91fb8cd428a348b7e13aa70" -}}
 {{- $rules := include ".chezmoitemplates/qmk/50-qmk.rules" -}}
 {{- if ne (sha256sum $rules) $digest }}{{ fail "QMK rule does not match the reviewed SHA-256" }}{{ end -}}

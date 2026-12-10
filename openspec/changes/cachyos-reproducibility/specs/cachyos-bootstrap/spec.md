@@ -88,6 +88,11 @@ Real convergence from minimal CachyOS SHALL be considered verified only by an ex
 - **THEN** an immediate verification-only apply produces no unexplained changes; it is not required to complete the first deployment
 - **AND** after reboot and graphical login the specified services have the intended ownership and activation states, including on-demand units
 
+#### Scenario: Verify Infinity's boot and root filesystem layout
+- **WHEN** claiming a full workstation run is representative of Infinity's installed layout
+- **THEN** the guest boots via Limine from its disposable disk with a Btrfs root before and after bootstrap; record the active loader and mounted root filesystem/subvolume rather than inferring them from installed packages
+- **AND** do not change the live host's disk, boot entries or encryption settings; report any ext4/systemd-boot test as smoke coverage only
+
 #### Scenario: Disposable acceptance is not approved
 - **WHEN** the checkpoint pull request is prepared without an approved disposable acceptance run
 - **THEN** end-to-end convergence is listed as unverified

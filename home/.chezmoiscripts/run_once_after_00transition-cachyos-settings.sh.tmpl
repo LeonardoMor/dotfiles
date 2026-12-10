@@ -1,0 +1,36 @@
+{{- if eq .osid "linux-cachyos" -}}
+#!/usr/bin/env bash
+set +x
+unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
+source "$HOME/bin/utils.sh" || exit 1
+
+installed() {
+    local result status=0
+    result=$(LC_ALL=C /usr/bin/pacman -Qq "$1" 2>&1) || status=$?
+    [[ $status == 0 && $result == "$1" ]] && return 0
+    [[ $status == 1 && $result == "error: package '$1' was not found" ]] && return 1
+    emit f "Cannot query the installed package $1: $result" 1
+}
+
+old=cachyos-server-settings
+new=cachyos-settings
+installed "$old" || exit 0
+pactrans=/usr/bin/pactrans
+if [[ ! -e $pactrans && ! -L $pactrans ]] && ! installed pacutils; then
+    # Unlike -S, -Si requires an exact package in the named sync database.
+    /usr/bin/pacman -Si extra/pacutils >/dev/null || emit f 'Cannot verify exact extra/pacutils package' 1
+    /usr/bin/sudo /usr/bin/pacman -S --needed --noconfirm extra/pacutils || emit f 'Failed to install extra/pacutils' 1
+fi
+[[ -f $pactrans && -x $pactrans && ! -L $pactrans ]] || emit f "Expected a regular executable at $pactrans" 1
+owner=$(/usr/bin/pacman -Qqo "$pactrans") && [[ $owner == pacutils ]] || emit f "Cannot verify pacutils owns $pactrans" 1
+# pactrans otherwise accepts additional package targets from piped stdin.
+/usr/bin/sudo "$pactrans" --no-confirm --resolve-conflicts=none --resolve-replacements=none \
+    --skip-unresolvable=no "local/$old" "cachyos/$new" </dev/null || emit f 'CachyOS settings transition failed' 1
+installed "$new" || emit f "Missing $new after the settings transition" 1
+if installed "$old"; then
+    emit f "$old remains installed after the settings transition" 1
+fi
+{{- end -}}
+{{- /*
+vim: filetype=sh.gotmpl
+*/ -}}

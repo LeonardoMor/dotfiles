@@ -1,4 +1,4 @@
-{{- if and (ne .chezmoi.os "windows") (or (ne .osid "linux-cachyos") (lookPath "obsidian")) -}}
+{{- if and (ne .chezmoi.os "windows") (or (ne .osid "linux-cachyos") (and (ne .chezmoi.fqdnHostname "cachy-validation") (lookPath "obsidian"))) -}}
 #!/usr/bin/env bash
 
 set -o errexit -o nounset -o pipefail

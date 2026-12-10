@@ -17,7 +17,11 @@ curl -fsSL "https://raw.githubusercontent.com/LeonardoMor/dotfiles/$BRANCH/.boot
 
 The bootstrap accepts only CachyOS and performs exactly one `chezmoi init --apply`. On a fresh machine Paru installs the upstream-maintained AUR package `genv-bin`; its PKGBUILD checks the upstream release archive. The tested GENV version is 4.7.6. There is no separate curl installer. A second apply is not part of the bootstrap workflow.
 
+For an Infinity-like install, select **Limine (UEFI)** and **Btrfs** in the CachyOS installer before running bootstrap. The dotfiles start from an installed system; they do not partition disks, convert filesystems or select the active bootloader. Installing `limine` or `btrfs-progs` does not verify either. The older `cachy-validation` checkpoint boots with systemd-boot on ext4: it can test the greeter and desktop, not the reference boot/storage layout.
+
 ## Package state
+
+Only CachyOS with the exact hostname `cachy-validation` selects the reduced desktop smoke profile. `home/dot_config/genv/smoke.json.tmpl` declares 20 Paru packages for Git, Hyprland, DMS/greetd and their session tools. Smoke state is kept in `${XDG_STATE_HOME:-$HOME/.local/state}/genv-smoke`; dependencies and bootstrap prerequisites are additional. Use any other hostname, including `cachy-validation.local`, for the full workstation. Neither profile prunes packages. If the installer selected `cachyos-server-settings`, bootstrap uses `pactrans` (from `extra/pacutils`) to swap only that package for `cachyos/cachyos-settings` in one transaction. Other conflicts stop the run.
 
 Chezmoi deploys the package configuration; GENV selects packages and delegates installation to their native managers. The `arch` target selects `all` and `cachyos` from `home/.externally_modified/genv/`. Together they declare 505 Arch/AUR packages through Paru, six npm globals, `vdf2json` through pipx, and `libtmux-mcp` through uv. The desktop setup does not separately install `dux-search-bin`, `dux-shell`, `greetd`, or `dux-greeter-git`.
 

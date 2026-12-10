@@ -1,0 +1,34 @@
+{{- if and (eq .osid "linux-cachyos") (eq .chezmoi.fqdnHostname "cachy-validation") -}}
+{
+    "schemaVersion": "10",
+    "targets": {
+        "arch": {
+            "packages": [
+                {"id": "bash", "prefer": "paru"},
+                {"id": "cachyos-settings", "prefer": "paru"},
+                {"id": "dbus", "prefer": "paru"},
+                {"id": "dux-greeter-git", "prefer": "paru"},
+                {"id": "dux-search-bin", "prefer": "paru"},
+                {"id": "dux-shell", "prefer": "paru"},
+                {"id": "ghostty", "prefer": "paru"},
+                {"id": "git", "prefer": "paru"},
+                {"id": "gnome-keyring", "prefer": "paru"},
+                {"id": "greetd", "prefer": "paru"},
+                {"id": "gtk3", "prefer": "paru"},
+                {"id": "hyprland", "prefer": "paru"},
+                {"id": "hyprpolkitagent", "prefer": "paru"},
+                {"id": "mesa", "prefer": "paru"},
+                {"id": "noto-fonts", "prefer": "paru"},
+                {"id": "qt6-wayland", "prefer": "paru"},
+                {"id": "ttf-jetbrains-mono-nerd", "prefer": "paru"},
+                {"id": "ufw", "prefer": "paru"},
+                {"id": "xdg-desktop-portal-gtk", "prefer": "paru"},
+                {"id": "xdg-desktop-portal-hyprland", "prefer": "paru"}
+            ]
+        }
+    }
+}
+{{ end -}}
+{{- /*
+vim: filetype=gotmpl
+*/ -}}
