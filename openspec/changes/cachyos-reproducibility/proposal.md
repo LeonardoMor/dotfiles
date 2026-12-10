@@ -23,4 +23,4 @@ None.
 
 ## Impact
 
-The existing Chezmoi and Declarch implementation remains the starting point. No new orchestration framework, destructive cleanup, other OS role, or live deployment is in scope. Infinity is read-only; guest testing remains subject to the recorded private, disposable-machine limits.
+Replace Declarch with GENV as the sole package declaration tool. Keep Chezmoi in charge of authored files and service setup; preserve the current package names and native managers. No new orchestration framework, destructive cleanup, other OS role, or live deployment is in scope. Infinity is read-only; guest testing remains subject to the recorded private, disposable-machine limits.

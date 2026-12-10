@@ -8,8 +8,9 @@ import tempfile
 
 
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
-packages = (root / 'home/dot_config/declarch/exact_modules/cachyos.kdl').read_text().splitlines()
-assert [s.strip() for s in packages].count('"gamescope-session-cachyos"') == 1
+module = json.loads((root / 'home/.externally_modified/genv/modules/cachyos.json').read_text())
+paru = [p.get('managers', {}).get('paru', p['id']) for p in module['defaults']['packages'] if p['prefer'] == 'paru']
+assert paru.count('gamescope-session-cachyos') == 1
 helper = root / 'home/exact_bin/executable_steamos-session-select.tmpl'
 assert helper.is_file(), 'Missing greetd-compatible session exit helper'
 with tempfile.TemporaryDirectory() as source:

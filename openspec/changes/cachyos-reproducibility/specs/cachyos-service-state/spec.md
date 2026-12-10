@@ -10,7 +10,7 @@ Each required CachyOS service or system integration SHALL have one explicit setu
 #### Scenario: Service authority map is inspected
 - **WHEN** service and system setup paths are enumerated
 - **THEN** each intended action has one declared owner
-- **AND** no Declarch package entry duplicates the same privileged setup through a copied Metapac hook
+- **AND** no GENV package entry duplicates the same privileged setup through a copied Metapac hook
 
 ### Requirement: Intended user services are activatable
 Chezmoi’s finite CachyOS setup SHALL activate the specified user units, except that the authored Hyprland configuration SHALL start `hyprland-session.target`.

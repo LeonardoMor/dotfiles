@@ -27,6 +27,11 @@ The `all` and `cachyos` modules SHALL select one provider per declared tool. Boo
 - **AND** check that the declared application entry points are available in the normal user environment; in particular `libtmux-mcp` is installed as a uv tool and its command is on the login PATH
 - **AND** do not count unrequested base packages or transitive dependencies as missing parity or remove them to make lists identical
 
+#### Scenario: GENV would choose the wrong manager or remove packages
+- **WHEN** a preferred manager is unavailable, GENV selects an unintended manager, or the bootstrap plan contains removals
+- **THEN** package provisioning stops before executing that plan
+- **AND** the package phase does not enable project hooks or let GENV change the user’s shell startup files
+
 #### Scenario: Invalid or incomplete package configuration
 - **WHEN** a selected module is missing, invalid, or a required tool could not be installed
 - **THEN** a successful native plan or command status alone is insufficient to declare the workstation ready

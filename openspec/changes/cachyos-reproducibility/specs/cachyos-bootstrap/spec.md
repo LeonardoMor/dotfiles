@@ -38,11 +38,11 @@ Bootstrap SHALL install or obtain only the prerequisites needed to retrieve the 
 - **THEN** bootstrap installs or obtains that prerequisite
 - **AND** the later package phase remains authoritative for steady-state package intent
 
-#### Scenario: Declarch is absent
-- **WHEN** bootstrap obtains Declarch through its official prebuilt-release installer
-- **THEN** the installer source is pinned and checksum-verified before execution
-- **AND** the official installer verifies the selected release archive checksum
-- **AND** any verification or installation failure stops bootstrap before Chezmoi apply
+#### Scenario: Provision the package tool and managers
+- **WHEN** bootstrap obtains GENV for the workstation
+- **THEN** Paru installs the upstream-maintained `genv-bin` AUR package on a fresh system; package sources are verified by the native build process and bootstrap verifies the supported GENV version before use
+- **AND** Paru, npm, pipx and uv must be provisioned and callable before GENV applies the workstation package declarations
+- **AND** if a bootstrap prerequisite fails, Chezmoi does not start; if Node setup or provider verification fails inside the Chezmoi hook, the package plan is not executed and bootstrap exits unsuccessfully
 
 ### Requirement: Credential failure is closed
 Bootstrap SHALL NOT expose, persist, or substitute secret values, and a required unavailable credential SHALL stop or omit only the dependent feature with a clear diagnostic.

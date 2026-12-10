@@ -9,6 +9,8 @@
 .config/quickshell/test.log
 .config/tmux/plugins
 .ssh/known_hosts*
+{{/* Preserve an existing copy when exact_bin retires the old checkpoint helper. */}}
+bin/declarch-commit
 
 {{- if ne .chezmoi.hostname .workHost }}
 .copilot
@@ -39,6 +41,9 @@ bin
 {{- if eq (get . "osid") "linux-cachyos" }}
 {{- /* The post-package hook generates this override from the newly installed vendor entry. */}}
 .local/share/applications/steam.desktop
+{{- else }}
+.config/genv
+bin/genv-commit
 {{- end }}
 {{- if ne .chezmoi.os "linux" }}
 .config/discord

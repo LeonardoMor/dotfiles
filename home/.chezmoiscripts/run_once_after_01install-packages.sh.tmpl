@@ -1,41 +1,82 @@
 {{- if eq .osid "linux-cachyos" -}}
 #!/usr/bin/env bash
 
+set +x
+unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
 source "$HOME/bin/utils.sh" || exit 1
 source "$HOME/.profile" || emit f 'Failed to load ~/.profile' 1
 
-for module in all cachyos; do
-    module_file=$XDG_CONFIG_HOME/declarch/modules/$module.kdl
-    [[ -r $module_file ]] || emit f "Missing Declarch module: $module_file" 1
+for c in genv pacman paru node npm pipx uv; do
+    is-installed "$c" || emit f "Missing package prerequisite: $c" 1
 done
+genv_bin=$(type -P genv) || emit f 'Cannot locate the GENV binary' 1
+owner=$(pacman -Qqo "$genv_bin") && [[ $owner == genv-bin || $owner == genv ]] || emit f 'GENV is not package-owned' 1
+version=$("$genv_bin" version) && [[ ${version%%$'\n'*} == 'genv 4.7.6' ]] || emit f 'Expected GENV 4.7.6' 1
+prefix=$(npm prefix --global) && [[ -n $prefix && $prefix == "$HOME/"* && -O $prefix && -w $prefix && ${NVM_BIN:-} == "$prefix/bin" &&
+    $(type -P npm) -ef $prefix/bin/npm && $(type -P node) -ef $prefix/bin/node ]] || emit f 'Expected the user-owned NVM npm prefix' 1
 
-declarch lint --mode validate || emit f 'Declarch configuration validation failed' 1
-# Declarch discovers available backends before installing their packages.
-is-installed uv || paru --sync --needed --noconfirm uv || emit f 'Failed to install the uv backend' 1
-declarch sync --yes || emit f 'Declarch package synchronization failed' 1
-plan=$(declarch info --plan) || emit f 'Failed to inspect the post-sync Declarch plan' 1
-printf '%s\n' "$plan" || emit f 'Failed to print the Declarch plan' 1
-grep -qx 'Planned install: 0' <<<"$plan" || emit f 'Declarch left package installations pending' 1
-# The plan compares declarations with Declarch's state, not the installed names.
-python - <<'PY' || emit f 'Native package inventory verification failed' 1
+config=${XDG_CONFIG_HOME:-$HOME/.config}/genv
+spec=$(realpath -e "$config/genv.json") || emit f 'Missing GENV manifest' 1
+state=${XDG_STATE_HOME:-$HOME/.local/state}/genv
+# Keep stdin available to Paru and its privilege prompt.
+python /dev/fd/3 "$genv_bin" "$spec" "$state" "$config" 3<<'PY' || emit f 'GENV package convergence failed; see README recovery instructions before moving any lock' 1
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 
 def output(*args):
     return subprocess.check_output(args, text=True)
 
 
-selected = json.loads(output("declarch", "info", "--list", "--scope", "synced", "--format", "json"))
+genv, spec, state, config = sys.argv[1:]
+node = tuple(map(int, output('node', '--version').strip().removeprefix('v').split('.')))
+# Krypton is the selected NVM LTS; npm 12 and Corepack 0.37 require at least 24.15.0.
+if not (24, 15, 0) <= node < (25,):
+    sys.exit("Expected NVM Node 24 LTS (Krypton), version 24.15.0 or later in the 24.x line")
+if not Path(state).is_absolute() or any(Path(state).resolve().is_relative_to(p) for p in (Path(spec).parent, Path(config).resolve())):
+    sys.exit("GENV state must be outside the manifest and configuration directories")
+target = ['--file', spec, '--target', 'arch']
+composed = json.loads(output(genv, 'config', *target, '--json'))
+if composed['modules'] != ['all', 'cachyos'] or any(n for k, n in composed['counts'].items() if k != 'packages'):
+    sys.exit("Expected only packages from the all and cachyos modules")
+# Use GENV's own flattened target, including root edits and manager-specific names.
+with tempfile.TemporaryDirectory() as directory:
+    subprocess.run([genv, 'export', *target, '--out', directory, '--strict'], check=True)
+    snapshot = json.loads((Path(directory) / 'genv.json').read_text())
+bundle = snapshot['targets']['arch']
+if set(bundle) != {'packages'} or snapshot.get('adapters'):
+    sys.exit("Expected a package-only target with built-in managers")
+selected = {p['id']: (p['prefer'], p.get('managers', {}).get(p['prefer'], p['id'])) for p in bundle['packages']}
+if {manager for manager, _ in selected.values()} != {'paru', 'npm', 'pipx', 'uv'}:
+    sys.exit("Expected paru, npm, pipx and uv declarations")
+
+apply = [genv, 'apply', *target, '--state-dir', state, '--no-hooks', '--strict']
+preview = json.loads(output(*apply, '--dry-run', '--json'))
+plan = preview['data']
+if (preview['version'], preview['command'], preview['ok']) != ('1', 'apply', True) or plan['toRemove'] != [] or plan['unresolved'] != 0:
+    sys.exit("Invalid GENV plan, unresolved packages or pending removals; refusing apply")
+rows = plan['toInstall'] + plan['unchanged'] + plan.get('adopted', [])
+if len(rows) != len(selected) or {p['id']: p['manager'] for p in rows} != {i: m for i, (m, _) in selected.items()}:
+    sys.exit("GENV plan does not match the declared packages and managers; refusing apply")
+lock = Path(state) / 'genv.lock.json'
+prior = json.loads(lock.read_text()) if lock.exists() else {}
+if any(prior.get(k) for k in ('activeProfile', 'env', 'shell', 'files', 'services', 'pendingActions')):
+    sys.exit("Refusing non-package GENV lock state")
+if any((p['manager'], p['pkgName']) != selected.get(p['id']) for p in prior.get('packages') or []):
+    sys.exit("GENV lock does not match the declared native package names; refusing apply")
+subprocess.run([*apply, '--yes'], check=True)
+
 installed = {
     "paru": set(output("pacman", "-Qq").splitlines()),
     "npm": json.loads(output("npm", "list", "-g", "--json", "--depth=0"))["dependencies"],
     "pipx": {row.split()[0] for row in output("pipx", "list", "--short").splitlines() if row.strip()},
     "uv": set(re.findall(r"^([a-z0-9][a-z0-9._-]*) v\S+", output("uv", "tool", "list", "--color", "never"), re.M)),
 }
-missing = sorted(f"{p['backend']}:{p['config_name']}" for p in selected if p["config_name"] not in installed[p["backend"]])
+missing = sorted(f"{manager}:{name}" for manager, name in selected.values() if name not in installed[manager])
 if missing:
     sys.exit("Missing native packages: " + ", ".join(missing))
 PY

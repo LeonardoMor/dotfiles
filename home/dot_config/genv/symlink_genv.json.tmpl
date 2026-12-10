@@ -1,0 +1,7 @@
+{{- if eq .osid "linux-cachyos" -}}
+{{- joinPath .chezmoi.sourceDir ".externally_modified" "genv" "genv.json" -}}
+{{- end -}}
+
+{{/*
+vim: filetype=gotmpl
+*/}}

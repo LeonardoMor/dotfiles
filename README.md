@@ -15,55 +15,47 @@ BRANCH=${BRANCH:-master}
 curl -fsSL "https://raw.githubusercontent.com/LeonardoMor/dotfiles/$BRANCH/.bootstrap/bootstrap.sh" -o bootstrap.sh && BRANCH="$BRANCH" bash bootstrap.sh
 ```
 
-The bootstrap accepts only CachyOS, installs its minimal prerequisites, and performs exactly one `chezmoi init --apply`. It installs pinned Declarch 0.8.2 through Declarch's official release installer after verifying the installer SHA-256; that installer verifies the release archive checksum. A second apply is not part of the bootstrap workflow.
+The bootstrap accepts only CachyOS and performs exactly one `chezmoi init --apply`. On a fresh machine Paru installs the upstream-maintained AUR package `genv-bin`; its PKGBUILD checks the upstream release archive. The tested GENV version is 4.7.6. There is no separate curl installer. A second apply is not part of the bootstrap workflow.
 
 ## Package state
 
-The complete CachyOS package declaration is split by reuse scope:
+Chezmoi deploys the package configuration; GENV selects packages and delegates installation to their native managers. The `arch` target selects `all` and `cachyos` from `home/.externally_modified/genv/`. Together they declare 505 Arch/AUR packages through Paru, six npm globals, `vdf2json` through pipx, and `libtmux-mcp` through uv. The desktop setup does not separately install `dux-search-bin`, `dux-shell`, `greetd`, or `dux-greeter-git`.
 
-- `home/.externally_modified/declarch/modules/all.kdl`
-- `home/dot_config/declarch/exact_modules/cachyos.kdl`
+The bootstrap provisions the preferred managers before GENV runs, including npm under the user's NVM Node 24 LTS (Krypton). This matters because `prefer` is not a hard pin: without npm, for example, GENV can plan a Pacman install. The package step rejects wrong-manager plans and removals, disables hooks, and checks actual native inventories after applying. It does not commit or push to Git.
 
-Paru owns the 505 Arch/AUR declarations, npm owns six global Node packages, pipx owns `vdf2json`, and uv owns `libtmux-mcp`. The fresh package sync runs without Git commit/push hooks. Chezmoi renders the frequently edited `~/.config/declarch/modules/all.kdl` as a symlink to its tracked source file, so Declarch edits immediately appear as unstaged dotfiles changes. The stable CachyOS baseline remains a normal Chezmoi-managed file. `dux-search-bin`, `dux-shell`, `greetd`, and `dux-greeter-git` are declared in `all.kdl`; the desktop setup does not install them a second time.
-
-Backend definitions are deployed from `exact_backends/` and explicitly imported by `declarch.kdl`. Declarch 0.8.2 does not load built-in backends: plain `init` leaves an empty backend list, while `init --backend NAME` downloads a definition from its registry. This configuration supplies `paru` directly rather than the registry's `aur` backend, which selects Paru or Yay. No runtime backend download is needed.
-
-Before changing the live package state:
+To preview as the workstation user, resolve the Chezmoi-managed link so GENV finds both modules beside their tracked root:
 
 ```bash
-for module in all cachyos; do
-    module_file=$XDG_CONFIG_HOME/declarch/modules/$module.kdl
-    test -r "$module_file" || {
-        printf 'Missing Declarch module: %s\n' "$module" >&2
-        exit 1
-    }
-done
-declarch lint --mode validate
-declarch --dry-run sync
-declarch info --list --scope unmanaged
+spec=$(realpath -e "${XDG_CONFIG_HOME:-$HOME/.config}/genv/genv.json") || exit 1
+state=${XDG_STATE_HOME:-$HOME/.local/state}/genv
+genv apply --target arch --file "$spec" --state-dir "$state" --no-hooks --strict --dry-run
 ```
 
-Add a package with `declarch install BACKEND:PACKAGE --module all --no-sync`, or edit it with `declarch edit all`, then review the native Declarch plan. A successful `declarch sync --hooks` stages the tracked `all.kdl`, creates a module-only Git commit, and pushes it. Rare baseline changes belong in the Chezmoi source for `cachyos.kdl`, not the live rendered file. Real sync, update, upgrade, cache-clean, or prune operations require explicit approval.
+Edit `modules/all.json` for shared tools and `modules/cachyos.json` for CachyOS-specific tools, next to the resolved manifest. Review the plan before approving changes, particularly removals. `genv-commit` commits only the three manifests; use `genv-commit --push` only on the physical workstation when you intend to push its branch. Keep machine-local locks and rendered shell fragments out of Git. GENV is not responsible for shell startup, services, or Chezmoi application files.
 
-This uses the native `on-success "declarch-commit" --required` hook with `experimental { "enable-hooks" }`. Declarch schedules the command; `declarch-commit` stages and commits only the backing `all.kdl`, preserves unrelated staged changes, refuses an in-progress Git operation, and pushes the current branch. A failed push fails the required hook; rerunning it retries the push even when no new module commit is needed. Hook commands are executed directly, not through a shell, so shell variables and command chains cannot replace that body inline.
+### Recover an interrupted first package install
 
-Prune is an optional maintenance operation, not a bootstrap step. Declarch 0.8.2 can report success without removing the last tool in a backend; verify removal with the native manager rather than trusting the plan. Prune normally targets packages that were represented in its state and later undeclared. It does not remove arbitrary unmanaged packages. After deleting a tracked declaration, preview and execute prune directly:
+If Paru fails during the first package install, GENV 4.7.6 can leave a partial `genv.lock.json`. An ordinary retry then stops with `foreign lock refused: lock is missing target/goos metadata`. Missing metadata alone does **not** prove the lock is local.
+
+Use this procedure only if you saw that failed run start with no GENV state, on this machine, as this user, with the same XDG paths and unchanged reviewed `arch` manifest. Stop all bootstrap/GENV runs and fix the original package error first. Inspect the lock: both `target` and `goos` must be absent, the modules must be `all` and `cachyos`, and any package records must match their declared IDs, managers and native names. Stop if the directory is shared, has unrelated or non-package state, or its history is uncertain. Do not move an established or foreign lock, edit its metadata, or use `--force-new-lock`.
+
+In a workstation-user Bash shell with the same NVM Node 24 (at least 24.15.0) and native managers as the hook, preview against **fresh state** while the original is still in place:
 
 ```bash
-for module in all cachyos; do
-    module_file=$XDG_CONFIG_HOME/declarch/modules/$module.kdl
-    test -r "$module_file" || {
-        printf 'Missing Declarch module: %s\n' "$module" >&2
-        exit 1
-    }
-done
-declarch lint --mode validate
-declarch --dry-run sync --hooks prune
-# after explicit review and approval
-declarch sync --hooks prune
+spec=$(realpath -e "${XDG_CONFIG_HOME:-$HOME/.config}/genv/genv.json") || exit 1
+state=${XDG_STATE_HOME:-$HOME/.local/state}/genv
+backup=$(mktemp -d -- "${state}.interrupted.XXXXXXXX") || exit 1
+genv apply --target arch --file "$spec" --state-dir "$backup/preview" --no-hooks --strict --dry-run --json || exit 1
 ```
 
-Do not run a plain sync between declaration removal and the intended prune; Declarch 0.8.2 may first drop the removed package from its state.
+Stop unless the preview succeeds, `toRemove` is empty, `unresolved` is zero, and every install, adoption or unchanged entry matches the intended package and manager. Only then, in the **same shell**, preserve the entire interrupted directory outside the active state path:
+
+```bash
+mv -T -- "$state" "$backup/original" || exit 1
+printf 'Interrupted GENV state saved in %s/original\n' "$backup" >&2
+```
+
+Keep the backup. Rerun the normal [bootstrap](#bootstrap) once with the same clean checkout, origin, branch and reviewed revision. Its package hook previews again at the normal state path and checks native inventories. Do not prune, uninstall, run a separate wet `genv apply`, or add a second Chezmoi apply.
 
 ## Configuration ownership
 
@@ -81,6 +73,6 @@ On Infinity, the Hyprland target owns activation of the remappers and GUI author
 
 ## Verification and rollback
 
-Non-mutating verification uses synthetic Chezmoi data, rendered outputs, harmless package/service substitutes, native parsers, and Declarch dry runs. Real package, service, firewall, credential, or deployment changes require separate approval and a disposable minimal-CachyOS acceptance machine.
+Non-mutating verification uses synthetic Chezmoi data, rendered outputs, harmless package/service substitutes, native parsers, and GENV dry runs. Real package, service, firewall, credential, or deployment changes require separate approval and a disposable minimal-CachyOS acceptance machine.
 
-Rollback starts with Git: restore the prior reviewed source, render the affected targets, and inspect the resulting Chezmoi and Declarch previews. Do not perform live package or service rollback without separately reviewing the destructive plan.
+Rollback starts with Git: restore the prior reviewed source, render the affected targets, and inspect the resulting Chezmoi and GENV previews. Do not perform live package or service rollback without separately reviewing the destructive plan.

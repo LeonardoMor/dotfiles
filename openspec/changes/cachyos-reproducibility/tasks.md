@@ -51,7 +51,11 @@ Success means one invocation on installed no-desktop CachyOS delivers the curren
 
 ## Current reference and implementation (not yet accepted)
 
-Personal bootstrap now owns sign-in; unlike the earlier helper, it deliberately passes the new session to Chezmoi, templates and hooks. The earlier VM run failed after enrollment and does not verify this flow. For 7.1, capture one successful sign-in (no second template prompt), the pre-apply public-key check, subsequent template reads and the final bootstrap exit without recording session values.
+On installed CachyOS, candidate `20db11a` passed personal sign-in, the required public-key check and Chezmoi initialization. Package setup then failed: Declarch 0.8.2 classified distinct names such as `git` and `qq-git` as variants. The owner selected GENV as the replacement. Re-run the complete bootstrap against the pushed GENV candidate; the earlier sign-in evidence does not establish package or guest acceptance.
+
+- [ ] Verify the GENV package conversion and preferred-manager preflight against the exact current names/providers; record isolated plan, fallback, missing-package and hook/state isolation checks separately from installed-guest evidence.
+
+Fixture evidence: the sorted `module TAB manager TAB native-name LF` records from the migration match `20db11a` (SHA-256 `a3be3e47a8bfc74e7037f7a5f0584141f88eaadd7f846f5d216826daf02eaf06`). Fresh setup uses NVM Node 24 LTS instead of the reference machine’s Node 20: npm and Corepack now require newer Node. Under Node v24.24.0, native npm installed all six names into a disposable prefix with lifecycle scripts disabled. This establishes package resolution, not guest acceptance.
 
 Read-only Infinity reference, 2026-12-09 17:42 UTC: its Chezmoi source was `fabb3a13ad68dea9761e593360a759b8a42ed518`; the later reviewed master tip differed only in `home/.chezmoidata/{brew,cask,npm}.toml`. All 505 expected Arch names were present in the installed pacman database. All six expected npm package manifests were present under the installed NVM Node v20.20.2 tree; the `vdf2json` pipx environment and `libtmux-mcp` uv inventory entry and executable were present. This comparison checked the named declarations, not every dependency or arbitrary installed tool. It is reference evidence, not evidence of a successful bootstrap or a comparison of every deployed config.
 

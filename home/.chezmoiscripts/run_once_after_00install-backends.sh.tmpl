@@ -1,14 +1,16 @@
 {{- if eq .osid "linux-cachyos" -}}
 #!/usr/bin/env bash
 
+set +x
+unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
 source "$HOME/bin/utils.sh" || exit 1
 source "$HOME/.profile" || emit f 'Failed to load ~/.profile' 1
 
 is-installed nvm || emit f 'nvm is unavailable after package installation' 1
 
-nvm install --lts=iron || emit f 'Failed to install Node.js Iron LTS' 1
-nvm use --lts=iron || emit f 'Failed to activate Node.js Iron LTS' 1
-nvm alias default lts/iron || emit f 'Failed to select Node.js Iron LTS as the default' 1
+nvm install --lts=krypton || emit f 'Failed to install Node.js Krypton LTS' 1
+nvm use --lts=krypton || emit f 'Failed to activate Node.js Krypton LTS' 1
+nvm alias default lts/krypton || emit f 'Failed to select Node.js Krypton LTS as the default' 1
 {{- end -}}
 {{- /*
 vim: filetype=sh.gotmpl

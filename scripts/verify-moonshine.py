@@ -6,8 +6,9 @@ import tempfile
 import tomllib
 
 root = Path(__file__).resolve().parents[1]
-packages = (root / 'home/dot_config/declarch/exact_modules/cachyos.kdl').read_text().splitlines()
-assert [s.strip() for s in packages].count('"moonshine-bin"') == 1
+module = json.loads((root / 'home/.externally_modified/genv/modules/cachyos.json').read_text())
+paru = [p.get('managers', {}).get('paru', p['id']) for p in module['defaults']['packages'] if p['prefer'] == 'paru']
+assert paru.count('moonshine-bin') == 1
 assert not any((root / 'home/dot_config/systemd').rglob('*moonshine*'))
 assert not any('moonshine' in path.read_text().lower() for path in (root / 'home/.chezmoiscripts').rglob('*.tmpl'))
 config = root / 'home/dot_config/moonshine/config.toml.tmpl'
