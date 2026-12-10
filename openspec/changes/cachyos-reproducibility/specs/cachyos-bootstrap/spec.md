@@ -40,7 +40,7 @@ Bootstrap SHALL install or obtain only the prerequisites needed to retrieve the 
 
 #### Scenario: Rank CachyOS mirrors before installs
 - **WHEN** bootstrap begins on the installed guest
-- **THEN** it runs `sudo cachyos-rate-mirrors` before any package installation, even if the live ISO ranked its own mirrors
+- **THEN** it runs `sudo cachyos-rate-mirrors` on the installed system before installing any bootstrap packages
 - **AND** a missing command or nonzero exit stops deployment before installation or authentication
 
 #### Scenario: Provision the package tool and managers
@@ -95,7 +95,7 @@ Real convergence from minimal CachyOS SHALL be considered verified only by an ex
 
 #### Scenario: Build a clean base for either guest role
 - **WHEN** preparing a new reduced smoke or full acceptance run
-- **THEN** use the verified official CachyOS Desktop ISO and checked-in native profile fragment with an explicit empty `desktop`, no `server_profile` or `server_mode`, `linux-cachyos`, UEFI Limine and Btrfs with default subvolumes
+- **THEN** use the verified official CachyOS Desktop ISO and select No Desktop, the workstation (not server) base, `linux-cachyos`, UEFI Limine and Btrfs with default subvolumes, as recorded in the checked-in profile
 - **AND** before authorizing a write, verify guest identity, UEFI, one approved blank writable disk by serial and size, and explicit ESP/root layout; never include disk selectors, credentials or commands in the fragment or deploy it into HOME
 - **AND** reject the old systemd-boot/ext4/server checkpoint for both roles; exact `cachy-validation` runs reduced smoke only, and full acceptance requires a different ordinary nodename
 
