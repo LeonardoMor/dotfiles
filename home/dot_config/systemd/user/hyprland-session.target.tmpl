@@ -1,0 +1,5 @@
+[Unit]
+Description=Hyprland session target
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target xdg-desktop-autostart.target {{ if not (and (eq (get . "osid") "linux-cachyos") (eq .chezmoi.fqdnHostname "cachy-validation")) }}kanata.service kanata-switcher.service {{ end }}hyprpolkitagent.service
+After=graphical-session-pre.target

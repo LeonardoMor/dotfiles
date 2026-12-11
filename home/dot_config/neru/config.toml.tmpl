@@ -1,0 +1,340 @@
+{{ if eq .chezmoi.os "linux" -}}
+#:schema https://raw.githubusercontent.com/y3owk1n/neru/v1.58.0/schemas/config.schema.json
+# Neru configuration (v1.58.0)
+# Copy to ~/.config/neru/config.toml to customize.
+
+# Full config reference: https://github.com/y3owk1n/neru/blob/v1.58.0/docs/reference/configuration.md
+# Full CLI reference: https://github.com/y3owk1n/neru/blob/v1.58.0/docs/reference/cli.md
+{{ else -}}
+# Neru default configuration
+# Copy to ~/.config/neru/config.toml to customize.
+
+# Full config reference: https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md
+# Full CLI reference: https://github.com/y3owk1n/neru/blob/main/docs/CLI.md
+{{ end }}
+# General settings
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#general-settings
+[general]
+excluded_apps = [] # Bundle IDs to ignore (e.g. "com.apple.Terminal")
+{{ if ne .chezmoi.os "linux" -}}
+accessibility_check_on_start = true # Verify AX permissions on launch
+{{ end -}}
+kb_layout_to_use = "" # Force a keyboard layout InputSourceID (empty = auto)
+passthrough_unbounded_keys = false # Let unbound Cmd/Ctrl/Alt shortcuts reach macOS
+should_exit_after_passthrough = false # Exit the current mode after a shortcut is passed through
+passthrough_unbounded_keys_blacklist = [
+] # Shortcuts to still consume when passthrough is on
+{{ if ne .chezmoi.os "linux" -}}
+hide_overlay_in_screen_share = false # Hide overlay from screen sharing apps
+{{ end }}
+# Theme palette
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#theme-palette
+[theme.light]
+surface = "#EEF2FF"
+accent = "#465FBC"
+accent_alt = "#0B2377"
+on_accent_alt = "#F8FAFF"
+text = "#17327A"
+
+[theme.dark]
+surface = "#0A1338"
+accent = "#6E82D6"
+accent_alt = "#8FA2F0"
+on_accent_alt = "#081022"
+text = "#E8EEFF"
+
+# Hotkeys
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#hotkeys
+# See https://github.com/y3owk1n/neru/blob/main/docs/CLI.md
+[hotkeys]
+{{ if eq .chezmoi.os "linux" -}}
+"Primary+Alt+Shift+Space" = "hints --action left_click"
+"Primary+Alt+Shift+G" = "recursive_grid --action left_click"
+"Primary+Alt+Shift+F" = "recursive_grid"
+{{ else -}}
+"Primary+Alt+Shift+Space" = "hints"
+"Primary+Alt+Shift+G" = "recursive_grid"
+{{ end -}}
+"Primary+Alt+Shift+S" = "scroll"
+
+# Hint mode
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#hint-mode
+[hints]
+enabled = true
+hint_characters = "asdfghjkl" # Characters used for hint labels
+{{ if eq .chezmoi.os "linux" -}}
+clickable_roles = [
+  "text_field",
+  "text_area",
+  "atspi:combo box",
+]
+{{ else -}}
+max_depth = 50 # Max accessibility tree depth (0 = unlimited)
+parallel_threshold = 20 # Min children to trigger parallel tree building
+include_menubar_hints = false
+additional_menubar_hints_targets = [
+  "com.apple.TextInputMenuAgent",
+  "com.apple.controlcenter",
+  "com.apple.systemuiserver",
+]
+include_dock_hints = false
+include_nc_hints = false
+include_stage_manager_hints = false
+detect_mission_control = false
+clickable_roles = [
+  "button",
+  "combo_box",
+  "checkbox",
+  "radio",
+  "link",
+  "popup_button",
+  "text_field",
+  "slider",
+  "tab",
+  "switch",
+  "disclosure",
+  "text_area",
+  "menu_button",
+  "menu_item",
+  "cell",
+  "row",
+]
+ignore_clickable_check = false
+{{ end }}
+[hints.hotkeys]
+"Escape" = "idle"
+{{ if eq .chezmoi.os "linux" -}}
+"Space" = ["action left_click", "idle"]
+"Backspace" = "action backspace"
+"Shift+L" = ["action left_click", "idle"]
+"Shift+R" = ["action right_click", "idle"]
+"Shift+M" = ["action middle_click", "idle"]
+{{ else -}}
+"Backspace" = "action backspace"
+"Shift+L" = "action left_click"
+"Shift+R" = "action right_click"
+"Shift+M" = "action middle_click"
+{{ end -}}
+"Shift+I" = "action mouse_down"
+"Shift+U" = "action mouse_up"
+"Up" = "action move_mouse_relative --dx=0 --dy=-10"
+"Down" = "action move_mouse_relative --dx=0 --dy=10"
+"Left" = "action move_mouse_relative --dx=-10 --dy=0"
+"Right" = "action move_mouse_relative --dx=10 --dy=0"
+{{ if ne .chezmoi.os "linux" }}
+[hints.additional_ax_support]
+enable = false                   # Enable enhanced AX for Electron/Chromium/Firefox apps
+additional_electron_bundles = []
+additional_chromium_bundles = []
+additional_firefox_bundles = []
+{{ end }}
+[hints.ui]
+font_size = 10
+font_family = ""   # Empty = system font
+border_radius = -1 # -1 = auto pill
+padding_x = -1     # -1 = auto based on font size
+padding_y = -1     # -1 = auto based on font size
+border_width = 1
+
+# Grid mode
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#grid-mode
+[grid]
+enabled = false
+characters = "abcdefghijklmnpqrstuvwxyz"    # Primary grid labels
+sublayer_keys = "abcdefghijklmnpqrstuvwxyz" # Subgrid labels (fallback to characters)
+live_match_update = true                    # Highlight cells as you type
+hide_unmatched = true                       # Hide non-matching cells
+{{ if ne .chezmoi.os "linux" -}}
+prewarm_enabled = true                      # Pre-compute grid on startup (~1.5MB RAM)
+{{ end -}}
+enable_gc = false                           # Periodic memory cleanup (adds CPU overhead)
+
+[grid.hotkeys]
+"Escape" = "idle"
+"`" = "toggle-cursor-follow-selection"
+"Space" = "action reset"
+"Backspace" = "action backspace"
+"Shift+L" = "action left_click"
+"Shift+R" = "action right_click"
+"Shift+M" = "action middle_click"
+"Shift+I" = "action mouse_down"
+"Shift+U" = "action mouse_up"
+"Up" = "action move_mouse_relative --dx=0 --dy=-10"
+"Down" = "action move_mouse_relative --dx=0 --dy=10"
+"Left" = "action move_mouse_relative --dx=-10 --dy=0"
+"Right" = "action move_mouse_relative --dx=10 --dy=0"
+
+[grid.ui]
+font_size = 10
+font_family = ""
+border_width = 1
+
+# Recursive grid mode (recommended)
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#recursive-grid-mode-recommended
+[recursive_grid]
+enabled = true
+grid_cols = 5                 # Number of columns (>= 1)
+grid_rows = 4                 # Number of rows (>= 1)
+keys = "yuiophjkl;asdfgzxcvb" # Cell selection keys (must be grid_cols * grid_rows chars)
+{{ if eq .chezmoi.os "linux" -}}
+min_size_width = 1            # Stop subdividing below this width (px)
+min_size_height = 1           # Stop subdividing below this height (px)
+max_depth = 2                 # Two subdivisions; the third cell selection clicks
+{{ else -}}
+min_size_width = 25           # Stop subdividing below this width (px)
+min_size_height = 25          # Stop subdividing below this height (px)
+max_depth = 10                # Maximum recursion levels (1–20)
+{{ end }}
+[recursive_grid.animation]
+enabled = false   # Opt in to native depth transition animation on supported platforms
+duration_ms = 180 # Recursive-grid animation duration in milliseconds
+
+[recursive_grid.hotkeys]
+"Escape" = "idle"
+"`" = "toggle-cursor-follow-selection"
+"Space" = ["action left_click", "idle"]
+"T" = ["action left_click", "action sleep 50ms", "action left_click", "idle"]
+"R" = ["action right_click", "idle"]
+"Shift+R" = "action reset"
+"Backspace" = "action backspace"
+"M" = "action move_monitor"
+"Shift+M" = "action middle_click"
+"Shift+D" = "action mouse_down"
+{{ if eq .chezmoi.os "linux" -}}
+"Shift+U" = ["action mouse_up", "idle"]
+{{ else -}}
+"Shift+U" = "action mouse_up"
+{{ end -}}
+"Up" = "action move_mouse_relative --dx=0 --dy=-10"
+"Down" = "action move_mouse_relative --dx=0 --dy=10"
+"Left" = "action move_mouse_relative --dx=-10 --dy=0"
+"Right" = "action move_mouse_relative --dx=10 --dy=0"
+
+[recursive_grid.ui]
+line_width = 1
+font_size = 10
+font_family = ""
+label_background = false                  # Add rounded backgrounds behind cell labels
+label_background_padding_x = -1
+label_background_padding_y = -1
+label_background_border_radius = -1
+label_background_border_width = 1
+sub_key_preview = false                   # Draw miniature key grid inside each cell
+sub_key_preview_font_size = 8
+sub_key_preview_autohide_multiplier = 1.5
+{{ if ne .chezmoi.os "linux" }}
+# Virtual pointer
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#virtual-pointer
+[virtual_pointer]
+enabled = true
+
+[virtual_pointer.ui]
+size = 3
+{{ end }}
+# Scroll mode
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#scroll-mode
+[scroll]
+scroll_step = 50           # Pixels per j/k press
+scroll_step_half = 500     # Pixels for d/u (half page)
+scroll_step_full = 1000000 # Pixels for gg/G (top/bottom)
+
+[scroll.hotkeys]
+"Escape" = "idle"
+"Space" = ["action left_click", "idle"]
+"R" = ["action right_click", "idle"]
+"k" = "action scroll_up"
+"j" = "action scroll_down"
+"h" = "action scroll_left"
+"l" = "action scroll_right"
+"gg" = "action go_top"
+"Shift+G" = "action go_bottom"
+"u" = "action page_up"
+"PageUp" = "action page_up"
+"d" = "action page_down"
+"PageDown" = "action page_down"
+"Shift+M" = "action middle_click"
+"Shift+D" = "action mouse_down"
+"Shift+U" = "action mouse_up"
+"Up" = "action move_mouse_relative --dx=0 --dy=-10"
+"Down" = "action move_mouse_relative --dx=0 --dy=10"
+"Left" = "action move_mouse_relative --dx=-10 --dy=0"
+"Right" = "action move_mouse_relative --dx=10 --dy=0"
+
+# Mode indicator
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#mode-indicator
+[mode_indicator]
+
+[mode_indicator.scroll]
+enabled = true
+text = "Scroll"
+
+[mode_indicator.hints]
+enabled = false
+text = "Hints"
+
+[mode_indicator.grid]
+enabled = false
+text = "Grid"
+
+[mode_indicator.recursive_grid]
+enabled = false
+text = "Recursive Grid"
+
+[mode_indicator.ui]
+font_size = 10
+font_family = ""
+border_width = 1
+padding_x = -1
+padding_y = -1
+border_radius = -1
+indicator_x_offset = 20
+indicator_y_offset = 20
+
+# Sticky modifiers
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#sticky-modifiers
+[sticky_modifiers]
+enabled = true
+tap_max_duration = 300
+
+[sticky_modifiers.ui]
+font_size = 10
+font_family = ""
+border_width = 1
+padding_x = -1
+padding_y = -1
+border_radius = -1
+indicator_x_offset = -40
+indicator_y_offset = 20
+
+# Smooth cursor (animates cursor movement between positions)
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#smooth-cursor
+[smooth_cursor]
+move_mouse_enabled = false # Enable smooth mouse movement
+steps = 10                 # Number of intermediate positions
+max_duration = 200         # Maximum animation duration in ms
+duration_per_pixel = 0.1   # Ms per pixel for adaptive duration
+
+# Systray
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#systray
+[systray]
+enabled = true # Show menu bar icon (false = headless mode)
+
+# Logging
+# See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#logging
+[logging]
+{{ if eq .chezmoi.os "linux" -}}
+log_level = "debug"         # debug, info, warn, error
+log_file = ""               # Custom log path (empty = default location)
+disable_file_logging = false # Log to console and file
+{{ else -}}
+log_level = "info"          # debug, info, warn, error
+log_file = ""               # Custom log path (empty = default location)
+structured_logging = true   # JSON format
+disable_file_logging = true # Console only (no file)
+{{ end -}}
+max_file_size = 10          # MB before rotation
+max_backups = 5             # Old log files to keep
+max_age = 30                # Days to retain old logs
+{{/*
+vim: filetype=toml.gotmpl
+*/ -}}

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+
+source "$HOME/bin/utils.sh" || exit 1
+
+case $#:$1 in
+    0:) ;;
+    1:--push)
+        status=0
+        virt=$(systemd-detect-virt) || status=$?
+        [[ $status == 1 && $virt == none ]] || emit f 'Push requires a confirmed non-virtualized workstation' 1
+        ;;
+    *) emit f 'Usage: genv-commit [--push]' 2 ;;
+esac
+
+repo=$(chezmoi git -- rev-parse --show-toplevel) || emit f 'Failed to locate the dotfiles repository' 1
+git_dir=$(chezmoi git -- rev-parse --path-format=absolute --git-dir) || emit f 'Failed to locate the dotfiles Git directory' 1
+for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-apply rebase-merge; do
+    [[ ! -e $git_dir/$marker ]] || emit f 'Refusing to commit during an in-progress Git operation' 1
+done
+
+source_root=$(chezmoi source-path) || emit f 'Failed to locate the Chezmoi source directory' 1
+[[ $source_root == "$repo/"* ]] || emit f "Chezmoi source is outside the dotfiles repository: $source_root" 1
+manifest_dir=${source_root#"$repo/"}/.externally_modified/genv
+files=("$manifest_dir/genv.json" "$manifest_dir/modules/all.json" "$manifest_dir/modules/cachyos.json")
+for file in "${files[@]}"; do
+    [[ -f $repo/$file && ! -L $repo/$file ]] || emit f "Missing authored GENV manifest: $file" 1
+done
+
+changes=$(chezmoi git -- status --porcelain=v1 -- "${files[@]}") || emit f 'Failed to inspect GENV source changes' 1
+if [[ -n $changes ]]; then
+    chezmoi git -- add -- "${files[@]}" || emit f 'Failed to stage GENV declaration changes' 1
+    chezmoi git -- commit -S --only -m 'chore(packages): update GENV declarations' -- "${files[@]}" || \
+        emit f 'Failed to commit GENV declaration changes' 1
+fi
+if [[ $1 == --push ]]; then
+    chezmoi git -- push || emit f 'Failed to push GENV declaration changes' 1
+fi

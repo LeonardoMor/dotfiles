@@ -1,12 +1,16 @@
-.config/alacritty
+.config/discord/settings.json
+.config/pavucontrol.ini
 .config/nvim/*lock.json
 .config/nvim/LICENSE
 .config/obsidian/Profiles/default/workspace.json
+.config/op/plugins/used_items
 .config/quickshell/AGENTS.md
 .config/quickshell/.qmlls.ini
 .config/quickshell/test.log
 .config/tmux/plugins
 .ssh/known_hosts*
+{{/* Preserve an existing copy when exact_bin retires the old checkpoint helper. */}}
+bin/declarch-commit
 
 {{- if ne .chezmoi.hostname .workHost }}
 .copilot
@@ -15,6 +19,10 @@ bin/edit_case_mail.sh
 bin/edit_case_note.sh
 {{- else }}
 !.config/op
+{{- end }}
+
+{{- if not (and (eq .chezmoi.os "linux") (eq .chezmoi.hostname "infinity")) }}
+bin/kanata-wait-ready
 {{- end }}
 
 {{- if ne .chezmoi.os "windows" }}
@@ -30,6 +38,13 @@ bin
 !.config/kanata
 !.config/starship.toml
 {{- end }}
+{{- if eq (get . "osid") "linux-cachyos" }}
+{{- /* The post-package hook generates this override from the newly installed vendor entry. */}}
+.local/share/applications/steam.desktop
+{{- else }}
+.config/genv
+bin/genv-commit
+{{- end }}
 {{- if ne .chezmoi.os "linux" }}
 .config/discord
 .local
@@ -44,7 +59,6 @@ Library
 {{- else }}
 .config/*
 !.config/*vim
-!.config/alacritty
 !.config/bat
 !.config/blesh
 !.config/gh

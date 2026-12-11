@@ -1,0 +1,12 @@
+{
+    "schemaVersion": "10",
+    "modules": {
+        "all": "modules/all.json",
+        "cachyos": "modules/cachyos.json"
+    },
+    "targets": {
+        "arch": {
+            "useModules": ["all", "cachyos"]
+        }
+    }
+}

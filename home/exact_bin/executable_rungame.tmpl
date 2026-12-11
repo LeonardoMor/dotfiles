@@ -4,9 +4,10 @@
 # Usage in Steam launch options:
 #   rungame %command%
 
-source -p ~/bin utils.sh || exit 1
+source "$HOME/bin/utils.sh" || exit 1
 
 PREDND=
+RESUME_NERU=false
 
 FIXED_WRAPPERS=(
     game-performance
@@ -64,7 +65,23 @@ toggle-dnd() {
     return "$status"
 }
 
+stop-neru() {
+    local state status=0
+    state=$(systemctl --user is-active neru.service) || status=$?
+    case $status:$state in
+        0:active|0:reloading|0:refreshing|3:activating) RESUME_NERU=true ;;
+        3:inactive|3:failed|3:deactivating|3:maintenance|4:inactive|4:unknown) return 0 ;;
+        *) emit e 'Unable to read Neru service state'; return 1 ;;
+    esac
+    systemctl --user stop neru.service || {
+        emit e 'Unable to stop Neru'
+        post
+        return 1
+    }
+}
+
 pre() {
+    stop-neru || return 1
     in-hyprland || return 0
 
     PREDND=$(query-dnd) || {
@@ -80,6 +97,11 @@ pre() {
 
 post() {
     local post_dnd=
+
+    if $RESUME_NERU; then
+        RESUME_NERU=false
+        systemctl --user start neru.service || emit w 'Unable to resume Neru'
+    fi
 
     in-hyprland || return 0
     [[ -n $PREDND ]] || return 0
@@ -110,7 +132,7 @@ trap post EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-pre
+pre || exit 1
 main "$@"
 {{- end -}}
 

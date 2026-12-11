@@ -1,0 +1,7 @@
+{
+    "desktop": "",
+    "fs_name": "btrfs",
+    "bootloader": "limine",
+    "subvolumes": "default",
+    "kernel": "linux-cachyos"
+}
