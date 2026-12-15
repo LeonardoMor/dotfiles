@@ -49,18 +49,34 @@ class CachyFirstRun(unittest.TestCase):
         path.write_text(f'#!/bin/bash\nprintf "%s\\n" "{name} $*" >> "$HOME/calls"\n{body}\n')
         path.chmod(0o755)
 
-    def test_post_deploy_never_opens_nvim_or_requests_github_auth(self):
+    def run_post_deploy(self, host, gh_status):
+        self.data['chezmoi'].update(hostname=host.split('.')[0], fqdnHostname=host)
         self.hook(POST)
         (self.home / '.profile').touch()
-        for cmd in ('chsh', 'sleep', 'nvim'):
-            self.stub(cmd)
-        self.stub('gh', '[[ $* != "auth status" ]]')
+        self.stub('chsh')
+        self.stub('sleep')
+        self.env['OP_SESSION_fixture'] = 'marker'
+        guard = '[[ ! ${OP_SESSION_fixture+x} ]] || echo inherited-session >> "$HOME/calls"\n'
+        self.stub('nvim', guard)
+        self.stub('gh', guard + f'if [[ $* == "auth status" ]]; then exit {gh_status}; fi')
         tpm = self.home / '.config/tmux/plugins/tpm/tpm'
         tpm.parent.mkdir(parents=True)
         tpm.touch()
         self.chez('apply')
-        calls = self.trace.read_text().splitlines()
-        self.assertFalse(any(call.split()[0] in ('gh', 'nvim') for call in calls), calls)
+        calls = self.trace.read_text()
+        self.chez('apply')
+        self.assertEqual(self.trace.read_text(), calls)
+        return [call.rstrip() for call in calls.splitlines()]
+
+    def test_full_guest_opens_nvim_and_offers_github_login_once(self):
+        self.assertEqual(self.run_post_deploy('cachy-workstation', 1), [
+            'chsh -s /usr/bin/bash', 'sleep 2', 'nvim', 'gh --version', 'gh auth status', 'gh auth login',
+        ])
+
+    def test_infinity_opens_nvim_but_skips_login_when_authenticated(self):
+        self.assertEqual(self.run_post_deploy('infinity', 0), [
+            'chsh -s /usr/bin/bash', 'sleep 2', 'nvim', 'gh --version', 'gh auth status',
+        ])
 
     def test_double_suffix_vault_hook_does_not_fetch_private_data(self):
         script = self.hook(VAULTS)

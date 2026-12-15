@@ -8,6 +8,8 @@ On personal CachyOS, Git uses `Leonardo Mora Castro <leomc145@gmail.com>`. After
 
 `chezmoi init --apply` and its child processes (including apply hooks) inherit the authenticated environment so templates can read other required fields. Run only a trusted branch. Nothing is added to `.bashrc` or exported back to the calling shell. Work-host enrollment and identity are unchanged.
 
+Full workstation setup is interactive. Quit Neovim after it initializes to continue with tmux plugin setup. The hook checks `gh auth status` and starts `gh auth login` if needed. Choose the browser flow and complete it yourself. The hook clears the bootstrap's 1Password session from its own environment before launching these tools.
+
 Run as the intended user with sudo access. Bootstrap reads `BRANCH` from the environment and defaults to `master`. A personal rerun reuses the existing checkout only if its branch and origin match and the tree is clean; it does not fetch a newer revision. For a VM test, set `BRANCH` to the reviewed candidate branch before fetching the script and verify the candidate commit.
 
 ```bash

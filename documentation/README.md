@@ -36,6 +36,8 @@ After disk-only proof, shut down cleanly. Retain **only the pre-auth installed d
 
 On that overlay, run the reviewed bootstrap as the guest user. Its `sudo cachyos-rate-mirrors` must succeed before bootstrap package installs. On failure, stop before installs or authentication. Record the bootstrap SHA and exit status and first greeter/login. For **both smoke and full** roles, reboot disk-only after bootstrap and repeat the two boot/storage rows above: BootCurrent must again identify Limine on the same ESP, and the disk serial/size, root PARTUUID, Btrfs UUID and every mounted subvolume mapping must match that guest's pre-bootstrap evidence. A reduced smoke result never closes full workstation acceptance.
 
+For **full acceptance**, keep the guest terminal interactive. Let Neovim initialize, then quit it to continue through tmux plugin setup. If `gh auth status` fails, the owner completes `gh auth login` using the browser flow. Use only an account approved for this guest. Keep the prompt, device code and credentials out of logs and chat. Do not push from the guest. If authorization is unavailable, report the gap rather than bypassing the interaction or treating bootstrap exit alone as proof. Verify the editor and GitHub login before the repeat apply; neither prompt should recur on an unchanged apply. The reduced smoke run skips this hook.
+
 ## Sources
 
 [1] https://github.com/CachyOS/New-Cli-Installer/blob/2037b04f9ce1e62ce34b2191fb58a22075e428a7/installer-lib/src/installer_config.cpp — installer-lib/src/installer_config.cpp

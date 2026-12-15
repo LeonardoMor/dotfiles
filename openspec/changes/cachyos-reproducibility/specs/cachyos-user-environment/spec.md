@@ -18,6 +18,13 @@ Chezmoi SHALL own the stable authored shell, terminal, editor, desktop, theme, k
 - **AND** compare expected paths, file modes/ownership, symlink destinations and relevant setting values; a source-tree match or file-exists check alone is not parity
 - **AND** use synthetic identity/secret inputs, separate machine-specific settings from transferable ones, and report every unexplained difference
 
+#### Scenario: Interactive first run on a full workstation
+- **WHEN** the post-deploy hook runs on Infinity or a full CachyOS guest
+- **THEN** open Neovim interactively, retain tmux plugin setup, and run `gh auth status` if the GitHub CLI is available
+- **AND** offer `gh auth login` only when that check fails, leaving browser authorization to the owner
+- **AND** do not pass the bootstrap's 1Password session to the editor, plugins or GitHub CLI
+- **AND** an unchanged second apply does not repeat the hook; only the exact `cachy-validation` smoke profile skips it on CachyOS
+
 ### Requirement: Configuration source placement follows documented destinations
 A configuration source SHALL be centralized only when the tool's official documentation shows that its native destination changes by operating system; home-relative and Linux-only configurations SHALL remain in their corresponding home layout.
 
