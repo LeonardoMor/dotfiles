@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from test_cachyos_reproducibility import write_fixture_utils
+
 
 SOURCE = Path(__file__).resolve().parents[1] / 'home'
 POST = 'run_once_after_97post-deploy.sh.tmpl'
@@ -24,14 +26,14 @@ class CachyFirstRun(unittest.TestCase):
         self.scripts.mkdir(parents=True)
         self.home = self.root / 'home'
         self.bin = self.home / 'bin'
-        self.bin.mkdir(parents=True)
+        write_fixture_utils(self.home)
         self.env = {'HOME': str(self.home), 'XDG_CONFIG_HOME': str(self.home / '.config'),
                     'PATH': str(self.bin), 'TMPDIR': str(self.root)}
         self.data = {'osid': 'linux-cachyos', 'workHost': 'work', 'vaultsDir': str(self.home / 'Projects'),
                      'chezmoi': {'os': 'linux', 'hostname': 'guest'}}
         for name in ('bash', 'mkdir', 'mktemp', 'mv'):
             (self.bin / name).symlink_to(Path('/usr/bin') / name)
-        (self.bin / 'utils.sh').write_text('emit() { :; }\n')
+
         self.trace = self.home / 'calls'
         self.trace.touch()
 
@@ -78,25 +80,75 @@ class CachyFirstRun(unittest.TestCase):
             'chsh -s /usr/bin/bash', 'sleep 2', 'nvim', 'gh --version', 'gh auth status',
         ])
 
-    def test_double_suffix_vault_hook_does_not_fetch_private_data(self):
+    def test_full_guest_clones_vaults_after_login_without_lan(self):
         script = self.hook(VAULTS)
         target = '.chezmoiscripts/98clone-vaults.sh.tmpl'
         self.assertEqual(self.chez('target-path', script).strip(), str(self.home / target))
         self.assertIn(target, self.chez('managed', '--include=scripts').splitlines())
+        self.stub('git', '[[ ! ${OP_SESSION_fixture+x} ]] || exit 42\n[[ $1 != clone ]] || mkdir "$3"')
+        self.stub('sudo', 'exit 43')
+        calls = self.run_post_deploy('cachy-workstation', 1)
+        names = ('Splunk_Cloud_Support', 'Meta_Work', 'Codice')
+        projects = self.home / 'Projects'
+        self.assertEqual(calls[calls.index('gh auth login') + 1:], ['git --version'] + [
+            f'git clone https://github.com/LeonardoMor/{name}.git {projects / name}' for name in names
+        ])
+        self.assertTrue(all((projects / name).is_dir() for name in names))
+
+    def test_failed_clone_retries_only_missing_work_vaults(self):
+        self.data['chezmoi'].update(hostname='work', fqdnHostname='work')
+        self.hook(VAULTS)
+        existing = self.home / 'Projects/Splunk_Cloud_Support'
+        existing.mkdir(parents=True)
+        (existing / 'note.md').write_text('local edit')
+        self.stub('git', '[[ $1 != clone ]] || exit 1')
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.chez('apply')
+        self.stub('git', '[[ $1 != clone ]] || mkdir "$3"')
+        self.chez('apply')
+        self.assertEqual((existing / 'note.md').read_text(), 'local edit')
+        self.assertTrue((existing.parent / 'Meta_Work').is_dir())
+        self.assertFalse((existing.parent / 'Codice').exists())
+
+    def test_missing_git_does_not_mark_vault_setup_complete(self):
+        self.hook(VAULTS)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.chez('apply')
+
+    def test_infinity_links_codice_only_after_mount_succeeds(self):
+        self.data['chezmoi'].update(hostname='infinity', fqdnHostname='infinity')
+        self.hook(VAULTS)
         self.stub('git')
+        self.stub('awk')
+        for name in ('ln', 'readlink'):
+            (self.bin / name).symlink_to(Path('/usr/bin') / name)
+        link = self.home / 'Projects/Codice'
+        self.stub('sudo', '[[ $* != "systemctl start mnt-Codice.mount" ]]')
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.chez('apply')
+        self.assertFalse(link.is_symlink())
+        self.stub('sudo')
         self.chez('apply')
-        self.assertEqual(self.trace.read_text(), '')
-        self.assertFalse((self.home / 'Projects').exists())
-        # The migration verifier also renders and runs the source directly.
-        subprocess.run(['/bin/bash'], input=self.chez('execute-template', '--file', script), env=self.env,
-                       cwd=self.home, text=True, check=True, timeout=10)
-        self.assertEqual(self.trace.read_text(), '')
-        self.data['chezmoi']['hostname'] = 'infinity'
-        self.assertFalse(self.chez('execute-template', '--file', script).strip())
-        self.data['chezmoi']['hostname'] = 'guest'
-        self.env['CHEZMOI_CLONE_PRIVATE_VAULTS'] = '1'
-        self.chez('apply')
-        self.assertIn('git clone ', self.trace.read_text())
+        self.assertEqual(os.readlink(link), '/mnt/Codice')
+        calls = self.trace.read_text()
+        self.assertEqual(calls.count('sudo systemctl start mnt-Codice.mount'), 2)
+        self.assertNotIn('chown', calls)
+        self.assertNotIn('/Codice.git', calls)
+
+    def test_infinity_preserves_conflicting_codice_link(self):
+        self.data['chezmoi'].update(hostname='infinity', fqdnHostname='infinity')
+        self.hook(VAULTS)
+        self.stub('git')
+        self.stub('sudo')
+        for name in ('ln', 'readlink'):
+            (self.bin / name).symlink_to(Path('/usr/bin') / name)
+        link = self.home / 'Projects/Codice'
+        link.parent.mkdir()
+        link.symlink_to('local-copy')
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.chez('apply')
+        self.assertEqual(os.readlink(link), 'local-copy')
+        self.assertNotIn('sudo', self.trace.read_text())
 
     def test_obsidian_assets_wait_for_the_app(self):
         self.hook(ASSETS)

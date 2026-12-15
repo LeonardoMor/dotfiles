@@ -38,6 +38,8 @@ On that overlay, run the reviewed bootstrap as the guest user. Its `sudo cachyos
 
 For **full acceptance**, keep the guest terminal interactive. Let Neovim initialize, then quit it to continue through tmux plugin setup. If `gh auth status` fails, the owner completes `gh auth login` using the browser flow. Use only an account approved for this guest. Keep the prompt, device code and credentials out of logs and chat. Do not push from the guest. If authorization is unavailable, report the gap rather than bypassing the interaction or treating bootstrap exit alone as proof. Verify the editor and GitHub login before the repeat apply; neither prompt should recur on an unchanged apply. The reduced smoke run skips this hook.
 
+Full runs also attempt private Obsidian clones after GitHub login. In a disposable guest, redirect the vault URLs to local fixture repositories in the test harness before bootstrap. Verify the expected vaults under `~/Projects` and no Codice NFS access. Do not grant a guest access to private vault contents. Report fixture coverage separately from real repository access.
+
 ## Sources
 
 [1] https://github.com/CachyOS/New-Cli-Installer/blob/2037b04f9ce1e62ce34b2191fb58a22075e428a7/installer-lib/src/installer_config.cpp — installer-lib/src/installer_config.cpp

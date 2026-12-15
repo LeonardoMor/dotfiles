@@ -10,6 +10,8 @@ On personal CachyOS, Git uses `Leonardo Mora Castro <leomc145@gmail.com>`. After
 
 Full workstation setup is interactive. Quit Neovim after it initializes to continue with tmux plugin setup. The hook checks `gh auth status` and starts `gh auth login` if needed. Choose the browser flow and complete it yourself. The hook clears the bootstrap's 1Password session from its own environment before launching these tools.
 
+The next hook restores missing Obsidian vaults under `~/Projects` automatically. It clones `Splunk_Cloud_Support` and `Meta_Work` over HTTPS. Infinity links `Codice` to its LAN mount at `/mnt/Codice`; the work host omits it. Other full workstations clone `Codice` from GitHub, so they need repository access but not the home LAN. The reduced `cachy-validation` profile skips vault setup.
+
 Run as the intended user with sudo access. Bootstrap reads `BRANCH` from the environment and defaults to `master`. A personal rerun reuses the existing checkout only if its branch and origin match and the tree is clean; it does not fetch a newer revision. For a VM test, set `BRANCH` to the reviewed candidate branch before fetching the script and verify the candidate commit.
 
 ```bash

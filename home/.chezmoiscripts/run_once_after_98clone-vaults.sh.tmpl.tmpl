@@ -1,10 +1,18 @@
-{{ if and (ne .chezmoi.os "windows") (or (ne .osid "linux-cachyos") (and (ne .chezmoi.fqdnHostname "cachy-validation") (eq (env "CHEZMOI_CLONE_PRIVATE_VAULTS") "1"))) -}}
+{{- if and (ne .chezmoi.os "windows") (or (ne .osid "linux-cachyos") (ne .chezmoi.fqdnHostname "cachy-validation")) -}}
 #!/usr/bin/env bash
 
+{{ if eq .osid "linux-cachyos" -}}
+set +x
+unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
+{{ end -}}
 source "$HOME/bin/utils.sh" || exit 1
 
 git --version >/dev/null 2>&1 || {
+{{- if eq .osid "linux-cachyos" }}
+    emit f 'Git is required to restore Obsidian vaults' 1
+{{- else }}
     emit w 'git is not yet installed. Clone vaults manually later' 0
+{{- end }}
 }
 
 VAULTS=(
@@ -18,23 +26,19 @@ VAULTSDIR={{ .vaultsDir | quote }}
 CODICE_FSTAB_LINE='192.168.100.144:/mnt/user/Codice  /mnt/Codice  nfs4  rw,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=600,x-systemd.mount-timeout=30,hard,noatime,nconnect=4,timeo=600,retrans=2  0  0'
 
 setup-codice() {
-    if ! grep --fixed-strings --line-regexp --quiet "$CODICE_FSTAB_LINE" /etc/fstab; then
-        printf '%s\n' "$CODICE_FSTAB_LINE" | sudo tee --append /etc/fstab >/dev/null
-        sudo systemctl daemon-reload
+    local entry
+    [[ ! -L $VAULTSDIR/Codice && ! -e $VAULTSDIR/Codice ]] || emit f "Refusing to replace $VAULTSDIR/Codice" 1
+    [[ ! -L /mnt/Codice ]] || emit f 'Refusing a symlink at /mnt/Codice' 1
+    entry=$(awk '$1 !~ /^#/ && $2 == "/mnt/Codice"' /etc/fstab) || return 1
+    if [[ -z $entry ]]; then
+        printf '\n%s\n' "$CODICE_FSTAB_LINE" | sudo tee --append /etc/fstab >/dev/null || return 1
+    elif [[ $entry != "$CODICE_FSTAB_LINE" ]]; then
+        emit f 'Conflicting /mnt/Codice entry in /etc/fstab' 1
     fi
-
-    [[ -d /mnt/Codice ]] || sudo mkdir /mnt/Codice
-    sudo chown -R leo:leo /mnt/Codice
-
-    if [[ -L $VAULTSDIR/Codice ]]; then
-        [[ $(readlink "$VAULTSDIR/Codice") == /mnt/Codice ]] || ln --symbolic --force --no-dereference /mnt/Codice "$VAULTSDIR/Codice"
-    elif [[ -e $VAULTSDIR/Codice ]]; then
-        emit w "$VAULTSDIR/Codice already exists and is not a symlink. Skipping Codice link setup"
-    else
-        ln --symbolic /mnt/Codice "$VAULTSDIR/Codice"
-    fi
-
-    sudo systemctl start mnt-Codice.mount
+    sudo mkdir -p /mnt/Codice || return 1
+    sudo systemctl daemon-reload || return 1
+    sudo systemctl start mnt-Codice.mount || return 1
+    ln --symbolic --no-target-directory /mnt/Codice "$VAULTSDIR/Codice"
 }
 {{ end }}
 

@@ -28,8 +28,7 @@ class SmokeDesktop(unittest.TestCase):
         self.pam.parent.mkdir(parents=True)
         self.pam.write_text('auth include system-local-login\nsession include system-local-login\n')
         self.log = self.home / 'calls'
-        self.env = {'HOME': str(self.home), 'USER': 'fixture', 'PATH': str(self.bin),
-                    'CHEZMOI_CLONE_PRIVATE_VAULTS': '1'}
+        self.env = {'HOME': str(self.home), 'USER': 'fixture', 'PATH': str(self.bin)}
         self.chezmoi = os.getenv('CHEZMOI_BIN') or shutil.which('chezmoi') or 'chezmoi'
         for name in ('bash', 'grep', 'sed', 'mkdir', 'dircolors'):
             (self.bin / name).symlink_to('/usr/bin/' + name)
@@ -124,7 +123,7 @@ class SmokeDesktop(unittest.TestCase):
             self.assertEqual(config['data']['monitorModel'], '' if host == SMOKE else 'AW2725D')
             self.assertFalse(config['onepassword']['prompt'])  # The existing personal bootstrap owns authentication.
 
-    def test_irrelevant_hooks_do_not_render_even_if_opted_in(self):
+    def test_only_exact_smoke_host_skips_workstation_hooks(self):
         for path in ('run_after_02steam-launcher.py.tmpl', 'linux/run_once_after_03neru-startup.sh.tmpl',
                      'linux/run_once_after_04set-qmk-devrules.sh.tmpl', 'run_once_after_95ssh-access.sh.tmpl',
                      'run_once_after_961password-trust-zen.sh.tmpl', 'run_once_after_97post-deploy.sh.tmpl',
@@ -133,6 +132,7 @@ class SmokeDesktop(unittest.TestCase):
                 self.assertFalse(self.render(HOOKS / path).strip())
                 ordinary = self.render(HOOKS / path, 'ordinary')
                 self.assertEqual(self.render(HOOKS / path, SMOKE + '-2'), ordinary)
+                self.assertEqual(self.render(HOOKS / path, SMOKE + '.local'), ordinary)
                 self.assertEqual(self.render(HOOKS / path, SMOKE, 'linux-arch'),
                                  self.render(HOOKS / path, 'ordinary', 'linux-arch'))
                 if '03neru-' not in path:
