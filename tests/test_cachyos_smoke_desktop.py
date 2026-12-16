@@ -127,7 +127,7 @@ class SmokeDesktop(unittest.TestCase):
         for path in ('run_after_02steam-launcher.py.tmpl', 'linux/run_once_after_03neru-startup.sh.tmpl',
                      'linux/run_once_after_04set-qmk-devrules.sh.tmpl', 'run_once_after_95ssh-access.sh.tmpl',
                      'run_once_after_961password-trust-zen.sh.tmpl', 'run_once_after_97post-deploy.sh.tmpl',
-                     'run_once_after_98clone-vaults.sh.tmpl.tmpl', 'run_onchange_after_99install-obsidian-profile-assets.sh.tmpl'):
+                     'run_after_98clone-vaults.sh.tmpl.tmpl', 'run_onchange_after_99install-obsidian-profile-assets.sh.tmpl'):
             with self.subTest(path=path):
                 self.assertFalse(self.render(HOOKS / path).strip())
                 ordinary = self.render(HOOKS / path, 'ordinary')

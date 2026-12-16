@@ -11,7 +11,7 @@ from test_cachyos_reproducibility import write_fixture_utils
 
 SOURCE = Path(__file__).resolve().parents[1] / 'home'
 POST = 'run_once_after_97post-deploy.sh.tmpl'
-VAULTS = 'run_once_after_98clone-vaults.sh.tmpl.tmpl'
+VAULTS = 'run_after_98clone-vaults.sh.tmpl.tmpl'
 ASSETS = 'run_onchange_after_99install-obsidian-profile-assets.sh.tmpl'
 
 
@@ -90,7 +90,7 @@ class CachyFirstRun(unittest.TestCase):
         calls = self.run_post_deploy('cachy-workstation', 1)
         names = ('Splunk_Cloud_Support', 'Meta_Work', 'Codice')
         projects = self.home / 'Projects'
-        self.assertEqual(calls[calls.index('gh auth login') + 1:], ['git --version'] + [
+        self.assertEqual(calls[calls.index('gh auth login') + 1:], [
             f'git clone https://github.com/LeonardoMor/{name}.git {projects / name}' for name in names
         ])
         self.assertTrue(all((projects / name).is_dir() for name in names))
@@ -115,9 +115,48 @@ class CachyFirstRun(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.chez('apply')
 
+    def test_infinity_defers_codice_until_nfs_is_reachable(self):
+        self.data['chezmoi'].update(hostname='infinity', fqdnHostname='infinity')
+        self.hook(VAULTS)
+        self.stub('git', '[[ $1 != clone ]] || mkdir "$3"')
+        self.stub('awk')
+        self.stub('sudo')
+        self.stub('timeout', 'exit 124')
+        for name in ('ln', 'readlink'):
+            (self.bin / name).symlink_to(Path('/usr/bin') / name)
+        projects = self.home / 'Projects'
+        link = projects / 'Codice'
+        self.chez('apply')
+        calls = self.trace.read_text()
+        self.assertNotIn('sudo ', calls)
+        self.assertNotIn('/etc/fstab', calls)
+        self.assertFalse(link.is_symlink() or link.exists())
+        self.assertTrue(all((projects / name).is_dir() for name in ('Splunk_Cloud_Support', 'Meta_Work')))
+        self.assertNotIn('/Codice.git', calls)
+        self.assertIn('192.168.100.144', calls)
+        self.assertIn('/2049', calls)
+
+        self.stub('timeout', 'exit 127')
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.chez('apply')
+        self.assertNotIn('sudo ', self.trace.read_text())
+
+        self.stub('timeout', 'exit 1')
+        self.chez('apply')
+        self.assertNotIn('sudo ', self.trace.read_text())
+        self.stub('timeout')
+        self.chez('apply')
+        self.assertEqual(os.readlink(link), '/mnt/Codice')
+        calls = self.trace.read_text()
+        self.assertEqual(calls.count('git clone '), 2)
+        self.assertEqual(calls.count('sudo systemctl start mnt-Codice.mount'), 1)
+        self.chez('apply')
+        self.assertEqual(self.trace.read_text(), calls)
+
     def test_infinity_links_codice_only_after_mount_succeeds(self):
         self.data['chezmoi'].update(hostname='infinity', fqdnHostname='infinity')
         self.hook(VAULTS)
+        self.stub('timeout')
         self.stub('git')
         self.stub('awk')
         for name in ('ln', 'readlink'):

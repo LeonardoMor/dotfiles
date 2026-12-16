@@ -7,7 +7,7 @@ unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
 {{ end -}}
 source "$HOME/bin/utils.sh" || exit 1
 
-git --version >/dev/null 2>&1 || {
+is-installed git || {
 {{- if eq .osid "linux-cachyos" }}
     emit f 'Git is required to restore Obsidian vaults' 1
 {{- else }}
@@ -28,6 +28,12 @@ CODICE_FSTAB_LINE='192.168.100.144:/mnt/user/Codice  /mnt/Codice  nfs4  rw,_netd
 setup-codice() {
     local entry
     [[ ! -L $VAULTSDIR/Codice && ! -e $VAULTSDIR/Codice ]] || emit f "Refusing to replace $VAULTSDIR/Codice" 1
+    timeout 3 bash -c ': > "/dev/tcp/$1/2049"' _ "${CODICE_FSTAB_LINE%%:*}" 2>/dev/null
+    case $? in
+        0) ;;
+        1|124) emit w 'Rook NFS is unreachable; deferring Codice until the next apply'; return 0 ;;
+        *) emit f 'Failed to check Rook NFS availability' 1 ;;
+    esac
     [[ ! -L /mnt/Codice ]] || emit f 'Refusing a symlink at /mnt/Codice' 1
     entry=$(awk '$1 !~ /^#/ && $2 == "/mnt/Codice"' /etc/fstab) || return 1
     if [[ -z $entry ]]; then

@@ -28,7 +28,8 @@ Chezmoi SHALL own the stable authored shell, terminal, editor, desktop, theme, k
 #### Scenario: Restore Obsidian vaults after GitHub authentication
 - **WHEN** a full CachyOS workstation runs its first apply
 - **THEN** automatically clone missing `Splunk_Cloud_Support` and `Meta_Work` vaults into `~/Projects` without forwarding the bootstrap's 1Password session
-- **AND** use the `/mnt/Codice` mount and link only on Infinity, omit `Codice` on the work host and clone it over HTTPS elsewhere without requiring LAN access
+- **AND** only set up `/mnt/Codice` and its link on Infinity when `192.168.100.144:2049` accepts a TCP connection within three seconds; if unreachable, leave mount configuration untouched, restore the other vaults and retry Codice on a later apply
+- **AND** never clone `Codice` on Infinity or the work host; clone it over HTTPS on other full workstations without requiring LAN access
 - **AND** preserve existing vault directories and fail on clone errors so a retry can finish missing vaults
 - **AND** skip vault setup on the exact `cachy-validation` smoke host; use synthetic repositories for disposable tests
 
