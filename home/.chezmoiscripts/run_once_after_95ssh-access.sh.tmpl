@@ -22,8 +22,8 @@ sudo ssh-keygen -A || emit f 'Failed to generate missing SSH host keys' 1
 sudo sshd -t -f "$CANDIDATE" || emit f 'The staged SSH daemon configuration is invalid' 1
 {{- if eq .osid "linux-cachyos" }}
 effective=$(sudo sshd -T -f "$CANDIDATE") || emit f 'Failed to inspect the staged SSH daemon configuration' 1
-grep -qx 'passwordauthentication no' <<<"$effective" || emit f 'SSH password authentication is still enabled' 1
-grep -qx 'kbdinteractiveauthentication no' <<<"$effective" || emit f 'SSH keyboard-interactive authentication is still enabled' 1
+grep -iqx 'passwordauthentication no' <<<"$effective" || emit f 'SSH password authentication is still enabled' 1
+grep -iqx 'kbdinteractiveauthentication no' <<<"$effective" || emit f 'SSH keyboard-interactive authentication is still enabled' 1
 {{- end }}
 sudo mv "$CANDIDATE" /etc/ssh/sshd_config || emit f 'Failed to publish the SSH daemon configuration' 1
 CANDIDATE=
