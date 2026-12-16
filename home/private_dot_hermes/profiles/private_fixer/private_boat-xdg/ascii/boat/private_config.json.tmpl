@@ -1,0 +1,22 @@
+{{- $key := onepasswordRead .boatApiKeyRef -}}
+{{- if not (regexMatch `^boat_[!-~]{12,}$` $key) -}}
+{{-   fail "Invalid Boat API key" -}}
+{{- end -}}
+{
+  "api_url": "https://boat.dev",
+  "token": {{ $key | mustToJson }},
+  "browser_session": null,
+  "channel": "prod",
+  "org": null,
+  "org_name": null,
+  "pending_login_url": null,
+  "pending_login_poll_token": null,
+  "pending_login_auth_method": null,
+  "pending_login_email": null,
+  "pending_login_user_code": null,
+  "pending_login_expires_at": null,
+  "last_update_check": null
+}
+{{- /*
+vim: filetype=json.gotmpl
+*/ -}}

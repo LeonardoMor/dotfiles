@@ -9,6 +9,9 @@
 .config/quickshell/test.log
 .config/tmux/plugins
 .ssh/known_hosts*
+{{- if not (and (eq (get . "osid") "linux-arch") (get . "boatApiKeyRef")) }}
+.hermes
+{{- end }}
 {{/* Preserve an existing copy when exact_bin retires the old checkpoint helper. */}}
 bin/declarch-commit
 
