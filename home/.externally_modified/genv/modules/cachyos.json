@@ -116,6 +116,7 @@
             {"id": "noto-fonts-cjk", "prefer": "paru"},
             {"id": "noto-fonts-emoji", "prefer": "paru"},
             {"id": "nss-mdns", "prefer": "paru"},
+            {"id": "obsidian", "prefer": "paru"},
             {"id": "open-vm-tools", "prefer": "paru"},
             {"id": "openssh", "prefer": "paru"},
             {"id": "os-prober", "prefer": "paru"},

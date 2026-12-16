@@ -1,6 +1,10 @@
 {{- if and (ne .chezmoi.os "windows") (or (ne .osid "linux-cachyos") (and (ne .chezmoi.fqdnHostname "cachy-validation") (lookPath "obsidian"))) -}}
 #!/usr/bin/env bash
 
+{{ if eq .osid "linux-cachyos" -}}
+set +x
+unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
+{{ end -}}
 set -o errexit -o nounset -o pipefail
 
 profile_dir=${XDG_CONFIG_HOME:-$HOME/.config}/obsidian/Profiles/default

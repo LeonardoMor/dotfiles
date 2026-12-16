@@ -9,7 +9,8 @@ The bootstrap SHALL install the reviewed workstation tools using their intended 
 
 #### Scenario: Establish the expected set
 - **WHEN** reconciling `9c8d85fe6d4e8882b0a1f7e5913d643f336efd70` with the checkpoint
-- **THEN** the reviewed declarations contain 251 shared plus 254 CachyOS Arch names with no overlap, 6 npm, 1 pipx and 1 uv name, omitting `alacritty`
+- **THEN** the reviewed declarations contain 251 shared plus 255 CachyOS Arch names with no overlap, 6 npm, 1 pipx and 1 uv name, omitting `alacritty`
+- **AND** the full CachyOS module adds `obsidian` through Paru so the profile asset hook can run on the first apply; smoke omits it
 - **AND** the shared declarations use `dux-search-bin` instead of `dsearch-bin` and `dux-greeter-git` instead of `greetd-dms-greeter-git`; these approved AUR replacements must still deliver `dsearch` and `dms-greeter` respectively
 - **AND** `firecrawl-cli` is Arch-owned, `bash-language-server` is npm-owned, `vdf2json` is pipx-owned, and `libtmux-mcp` is uv-owned
 - **AND** any further difference between those declarations and Infinity's intended tools is recorded by name and disposition, not silently accepted by changing a count

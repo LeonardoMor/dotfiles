@@ -150,6 +150,38 @@ class CachyFirstRun(unittest.TestCase):
         self.assertEqual(os.readlink(link), 'local-copy')
         self.assertNotIn('sudo', self.trace.read_text())
 
+    def test_first_apply_installs_assets_after_package_setup(self):
+        self.hook(ASSETS)
+        self.stub('curl', '[[ ! ${OP_SESSION+x}${OP_SESSION_fixture+x}${OP_CONNECT_TOKEN+x}${OP_SERVICE_ACCOUNT_TOKEN+x} ]] || echo inherited-session >> "$HOME/calls"')
+        for var in ('OP_SESSION', 'OP_SESSION_fixture', 'OP_CONNECT_TOKEN', 'OP_SERVICE_ACCOUNT_TOKEN'):
+            self.env[var] = 'marker'
+        profile = self.home / '.config/obsidian/Profiles/default'
+        existing = [profile / 'plugins/obsidian-git/manifest.json', profile / 'themes/Tokyo Night/manifest.json']
+        for manifest in existing:
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text('custom')
+        (self.scripts / 'run_once_after_01install-packages.sh').write_text(
+            '#!/bin/bash\nln -s /usr/bin/true "$HOME/bin/obsidian"\n')
+        (self.bin / 'ln').symlink_to('/usr/bin/ln')
+        self.chez('apply')
+        for manifest in existing:
+            self.assertEqual(manifest.read_text(), 'custom')
+        self.assertTrue((profile / 'plugins/obsidian-git/main.js').is_file())
+        self.assertTrue((profile / 'themes/Tokyo Night/theme.css').is_file())
+        first = self.trace.read_text()
+        self.assertIn('curl ', first)
+        self.assertNotIn('inherited-session', first)
+        self.chez('apply')
+        self.assertEqual(self.trace.read_text(), first)
+
+    def test_smoke_skips_assets_even_with_obsidian_installed(self):
+        self.data['chezmoi']['fqdnHostname'] = 'cachy-validation'
+        self.hook(ASSETS)
+        self.stub('curl')
+        self.stub('obsidian')
+        self.chez('apply')
+        self.assertEqual(self.trace.read_text(), '')
+
     def test_obsidian_assets_wait_for_the_app(self):
         self.hook(ASSETS)
         self.stub('curl')
@@ -161,6 +193,17 @@ class CachyFirstRun(unittest.TestCase):
         self.chez('apply')
         self.assertTrue((profile / 'plugins/obsidian-git/main.js').is_file())
         self.assertTrue((profile / 'themes/Tokyo Night/theme.css').is_file())
+
+    def test_existing_alacritty_preferences_survive_apply(self):
+        for name in ('.chezmoiignore', '.chezmoiremove'):
+            shutil.copy(SOURCE / name, self.src)
+        prefs = self.home / '.config/alacritty/alacritty.toml'
+        prefs.parent.mkdir(parents=True)
+        prefs.write_text('# personal preferences')
+        self.chez('apply', '--force')
+        self.assertTrue(prefs.is_file())
+        self.assertEqual(prefs.read_text(), '# personal preferences')
+        self.assertNotIn('.config/alacritty', self.chez('managed').splitlines())
 
     def test_onepassword_used_items_are_unmanaged_and_left_in_place(self):
         for name in ('.chezmoiignore', '.chezmoiremove'):

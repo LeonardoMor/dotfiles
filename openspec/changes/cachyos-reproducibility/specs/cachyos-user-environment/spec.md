@@ -32,6 +32,11 @@ Chezmoi SHALL own the stable authored shell, terminal, editor, desktop, theme, k
 - **AND** preserve existing vault directories and fail on clone errors so a retry can finish missing vaults
 - **AND** skip vault setup on the exact `cachy-validation` smoke host; use synthetic repositories for disposable tests
 
+#### Scenario: Install Obsidian profile assets
+- **WHEN** the package hook installs Obsidian during the first full CachyOS apply
+- **THEN** the profile hook installs missing plugin and theme assets without forwarding the bootstrap 1Password session or overwriting existing assets
+- **AND** the exact `cachy-validation` smoke host skips the asset hook
+
 ### Requirement: Configuration source placement follows documented destinations
 A configuration source SHALL be centralized only when the tool's official documentation shows that its native destination changes by operating system; home-relative and Linux-only configurations SHALL remain in their corresponding home layout.
 
@@ -49,7 +54,7 @@ The CachyOS desired state SHALL contain neither an Alacritty configuration nor a
 
 #### Scenario: Source and package modules are inspected
 - **WHEN** the resulting CachyOS source and package declarations are checked
-- **THEN** no managed Alacritty configuration exists
+- **THEN** no managed Alacritty configuration exists and an apply preserves any existing `~/.config/alacritty` directory and its contents
 - **AND** `alacritty` is absent from selected package modules
 
 ### Requirement: Generated application state remains application-owned

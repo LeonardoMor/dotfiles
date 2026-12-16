@@ -77,7 +77,7 @@ class SmokeManifestTest(unittest.TestCase):
                     self.assertFalse(self.smoke.exists())
                     self.assertEqual(self.source / '.externally_modified/genv/genv.json', self.link.resolve())
                     config = self.invoke('genv', 'config', '--file', self.link.resolve(), '--target', 'arch', '--json')
-                    self.assertEqual(513, json.loads(config.stdout)['counts']['packages'])
+                    self.assertEqual(514, json.loads(config.stdout)['counts']['packages'])
 
     def hook(self, phase, **identity):
         return self.chez('execute-template', '--file',

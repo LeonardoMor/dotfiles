@@ -27,7 +27,7 @@ Success means one invocation on installed no-desktop CachyOS delivers the curren
 
 ## 4. Stable User Environment and Ownership
 
-- [x] 4.1 Delete the Alacritty Chezmoi source and define intentional target cleanup; verify no managed Alacritty destination exists and `alacritty` is absent from the 488-name package result (`cachyos-user-environment`: Alacritty is absent from desired state).
+- [x] 4.1 Delete the Alacritty Chezmoi source and leave existing user preferences unmanaged; verify no managed Alacritty destination exists and `alacritty` is absent from the 488-name package result (`cachyos-user-environment`: Alacritty is absent from desired state).
 - [x] 4.2 Remove Discord `settings.json` and pavucontrol UI state from Chezmoi ownership, choosing leave-in-place versus deletion explicitly for each; verify the rendered action plan matches those choices and generated state is not reconstructed (`cachyos-user-environment`: Generated application state remains application-owned).
 - [x] 4.3 Audit every retained managed tool against the approved location decision and make only moves justified by documented OS-native destination differences; verify home-relative/Linux-only sources remain in home layout and no new non-CachyOS destination or compatibility shim is added (`cachyos-user-environment`: Configuration source placement follows documented destinations).
 - [x] 4.4 Render the complete CachyOS user configuration with synthetic data and run available native parsers; verify shell, terminal, editor, theme, keybinding, and application destinations exist as authored while generated/cache/history paths remain absent or ignored (`cachyos-user-environment`: Stable workstation configuration, Generated application state remains application-owned).
