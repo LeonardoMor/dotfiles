@@ -51,8 +51,7 @@ class CachyFirstRun(unittest.TestCase):
         path.write_text(f'#!/bin/bash\nprintf "%s\\n" "{name} $*" >> "$HOME/calls"\n{body}\n')
         path.chmod(0o755)
 
-    def run_post_deploy(self, host, gh_status):
-        self.data['chezmoi'].update(hostname=host.split('.')[0], fqdnHostname=host)
+    def run_post_deploy(self, gh_status):
         self.hook(POST)
         (self.home / '.profile').touch()
         self.stub('chsh')
@@ -70,24 +69,25 @@ class CachyFirstRun(unittest.TestCase):
         self.assertEqual(self.trace.read_text(), calls)
         return [call.rstrip() for call in calls.splitlines()]
 
-    def test_full_guest_opens_nvim_and_offers_github_login_once(self):
-        self.assertEqual(self.run_post_deploy('cachy-workstation', 1), [
+    def test_opens_nvim_and_offers_github_login_once(self):
+        self.assertEqual(self.run_post_deploy(1), [
             'chsh -s /usr/bin/bash', 'sleep 2', 'nvim', 'gh --version', 'gh auth status', 'gh auth login',
         ])
 
     def test_infinity_opens_nvim_but_skips_login_when_authenticated(self):
-        self.assertEqual(self.run_post_deploy('infinity', 0), [
+        self.data['chezmoi']['hostname'] = 'infinity'
+        self.assertEqual(self.run_post_deploy(0), [
             'chsh -s /usr/bin/bash', 'sleep 2', 'nvim', 'gh --version', 'gh auth status',
         ])
 
-    def test_full_guest_clones_vaults_after_login_without_lan(self):
+    def test_clones_vaults_after_login_without_lan(self):
         script = self.hook(VAULTS)
         target = '.chezmoiscripts/98clone-vaults.sh.tmpl'
         self.assertEqual(self.chez('target-path', script).strip(), str(self.home / target))
         self.assertIn(target, self.chez('managed', '--include=scripts').splitlines())
         self.stub('git', '[[ ! ${OP_SESSION_fixture+x} ]] || exit 42\n[[ $1 != clone ]] || mkdir "$3"')
         self.stub('sudo', 'exit 43')
-        calls = self.run_post_deploy('cachy-workstation', 1)
+        calls = self.run_post_deploy(1)
         names = ('Splunk_Cloud_Support', 'Meta_Work', 'Codice')
         projects = self.home / 'Projects'
         self.assertEqual(calls[calls.index('gh auth login') + 1:], [
@@ -96,7 +96,7 @@ class CachyFirstRun(unittest.TestCase):
         self.assertTrue(all((projects / name).is_dir() for name in names))
 
     def test_failed_clone_retries_only_missing_work_vaults(self):
-        self.data['chezmoi'].update(hostname='work', fqdnHostname='work')
+        self.data['chezmoi']['hostname'] = 'work'
         self.hook(VAULTS)
         existing = self.home / 'Projects/Splunk_Cloud_Support'
         existing.mkdir(parents=True)
@@ -116,7 +116,7 @@ class CachyFirstRun(unittest.TestCase):
             self.chez('apply')
 
     def test_infinity_defers_codice_until_nfs_is_reachable(self):
-        self.data['chezmoi'].update(hostname='infinity', fqdnHostname='infinity')
+        self.data['chezmoi']['hostname'] = 'infinity'
         self.hook(VAULTS)
         self.stub('git', '[[ $1 != clone ]] || mkdir "$3"')
         self.stub('awk')
@@ -154,7 +154,7 @@ class CachyFirstRun(unittest.TestCase):
         self.assertEqual(self.trace.read_text(), calls)
 
     def test_infinity_links_codice_only_after_mount_succeeds(self):
-        self.data['chezmoi'].update(hostname='infinity', fqdnHostname='infinity')
+        self.data['chezmoi']['hostname'] = 'infinity'
         self.hook(VAULTS)
         self.stub('timeout')
         self.stub('git')
@@ -175,7 +175,7 @@ class CachyFirstRun(unittest.TestCase):
         self.assertNotIn('/Codice.git', calls)
 
     def test_infinity_preserves_conflicting_codice_link(self):
-        self.data['chezmoi'].update(hostname='infinity', fqdnHostname='infinity')
+        self.data['chezmoi']['hostname'] = 'infinity'
         self.hook(VAULTS)
         self.stub('git')
         self.stub('sudo')
@@ -212,14 +212,6 @@ class CachyFirstRun(unittest.TestCase):
         self.assertNotIn('inherited-session', first)
         self.chez('apply')
         self.assertEqual(self.trace.read_text(), first)
-
-    def test_smoke_skips_assets_even_with_obsidian_installed(self):
-        self.data['chezmoi']['fqdnHostname'] = 'cachy-validation'
-        self.hook(ASSETS)
-        self.stub('curl')
-        self.stub('obsidian')
-        self.chez('apply')
-        self.assertEqual(self.trace.read_text(), '')
 
     def test_obsidian_assets_wait_for_the_app(self):
         self.hook(ASSETS)

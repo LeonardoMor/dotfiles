@@ -50,10 +50,6 @@ DMS-native setup SHALL use the standalone packaged `dms-greeter` CLI to enable g
 - **WHEN** DMS desktop or greeter setup runs after package provisioning
 - **THEN** it uses application-native configuration behavior
 - **AND** it does not invoke a second package installation path for declared packages
-
-#### Scenario: Reduced guest tests the actual desktop setup
-- **WHEN** the reserved `cachy-validation` smoke guest is provisioned
-- **THEN** use the real greeter, PAM and Hyprland desktop setup and omit actions for workstation-only packages not selected there
 - **AND** record greeter availability and graphical user login separately; neither a green package plan nor an enabled unit proves a usable desktop session
 
 ### Requirement: Privileged mutations are explicit and approval-bounded

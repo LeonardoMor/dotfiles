@@ -57,7 +57,7 @@ class SettingsTransitionTest(unittest.TestCase):
                        '--tmpfs', '/usr/share/libalpm/hooks',
                        '--ro-bind', str(self.pactrans.parents[1] / 'lib'), '/pacutils/lib',
                        '--ro-bind', chezmoi, '/chezmoi']
-        self.data = {'osid': 'linux-cachyos', 'chezmoi': {'hostname': 'cachy-validation', 'os': 'linux'}}
+        self.data = {'osid': 'linux-cachyos', 'chezmoi': {'hostname': 'infinity', 'os': 'linux'}}
         source = HOME_SOURCE / '.chezmoiscripts' / HOOK
         if source.exists():  # Without the hook, exercise the baseline unchanged.
             shutil.copy(source, self.scripts)
@@ -267,7 +267,7 @@ class SettingsTransitionTest(unittest.TestCase):
         self.assertLess(HOOK, 'run_once_after_01install-packages.sh.tmpl')
         self.assertTrue((scripts / HOOK).is_file())
         for osid, host, enabled in [('linux-cachyos', 'infinity', True), ('linux-cachyos', 'other', True),
-                                    ('linux-cachyos', 'cachy-validation', True), ('linux-arch', 'cachy-validation', False),
+                                    ('linux-arch', 'infinity', False),
                                     ('linux-cachyos-other', 'infinity', False), ('darwin', 'infinity', False)]:
             with self.subTest(osid=osid, host=host):
                 self.data.update(osid=osid, chezmoi={'hostname': host, 'os': osid.split('-')[0]})

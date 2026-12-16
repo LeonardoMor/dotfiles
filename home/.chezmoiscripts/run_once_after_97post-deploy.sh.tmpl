@@ -1,4 +1,4 @@
-{{- if and (ne .chezmoi.os "windows") (or (ne .osid "linux-cachyos") (ne .chezmoi.fqdnHostname "cachy-validation")) -}}
+{{- if ne .chezmoi.os "windows" -}}
 #!/usr/bin/env bash
 
 {{ if eq .osid "linux-cachyos" -}}
