@@ -55,6 +55,9 @@
 {{- if eq .chezmoi.hostname "infinity" }}
 [safe]
 	directory = /mnt/Codice
+{{- else if eq .chezmoi.hostname .workHost }}
+[safe]
+	directory = /Volumes/Codice
 {{ end }}
 {{- else }}
 [credential]
