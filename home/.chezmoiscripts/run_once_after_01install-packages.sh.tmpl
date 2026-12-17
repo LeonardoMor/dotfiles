@@ -54,7 +54,7 @@ selected = {p['id']: (p['prefer'], p.get('managers', {}).get(p['prefer'], p['id'
 if {manager for manager, _ in selected.values()} != {'paru', 'npm', 'pipx', 'uv'}:
     sys.exit("Expected paru, npm, pipx and uv declarations")
 
-apply = [genv, 'apply', *target, '--state-dir', state, '--no-hooks', '--strict']
+apply = [genv, 'apply', *target, '--state-dir', state, '--no-hooks', '--strict', '--timeout', '30m']
 preview = json.loads(output(*apply, '--dry-run', '--json'))
 plan = preview['data']
 if (preview['version'], preview['command'], preview['ok']) != ('1', 'apply', True) or plan['toRemove'] != [] or plan['unresolved'] != 0:

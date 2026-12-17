@@ -338,7 +338,9 @@ class PackageMigrationTest(unittest.TestCase):
             wet = [argv for line in genv_calls.read_text().splitlines() if (argv := json.loads(line))[0] == "apply" and "--dry-run" not in argv]
             self.assertEqual(1, len(wet))
             args = wet[0]
-            for option, value in (("--file", source / "genv.json"), ("--target", "arch"), ("--state-dir", home / ".local/state/genv")):
+            for option, value in (("--file", source / "genv.json"), ("--target", "arch"),
+                                  ("--state-dir", home / ".local/state/genv"), ("--timeout", "30m")):
+                self.assertIn(option, args)
                 self.assertEqual(str(value), args[args.index(option) + 1])
             self.assertTrue({"--no-hooks", "--yes", "--strict"}.issubset(args), args)
             self.assertIn("uv tool install libtmux-mcp", calls.read_text().splitlines())
