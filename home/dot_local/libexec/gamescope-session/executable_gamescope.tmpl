@@ -25,7 +25,7 @@ def select_mode(text):
             if not (0 < width <= 32768 and 0 < height <= 32768 and 0 < refresh <= 2000):
                 raise ValueError('Invalid display mode: ' + line)
             external = not connector.startswith(('eDP-', 'LVDS-', 'DSI-'))
-            candidates.append(((external, width * height, width, height, refresh),
+            candidates.append(((connector == 'DP-5', external, width * height, width, height, refresh),
                                (connector, width, height, refresh)))
     if not candidates:
         raise ValueError('No connected display with usable progressive modes')

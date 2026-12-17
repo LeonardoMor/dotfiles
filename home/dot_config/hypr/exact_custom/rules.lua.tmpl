@@ -4,6 +4,35 @@
 {{- else if eq .monitorProfile "asus-vg248" -}}
 {{-   $extMonitor = "ASUSTek COMPUTER INC VG248" -}}
 {{- end -}}
+{{ if and (eq .chezmoi.os "linux") (eq .chezmoi.hostname "infinity") -}}
+-- Infinity reserves its HDMI port for the Comet X. Leave DP and the panel to DMS.
+local function configureComet()
+  local hdmi, mirror = nil, ''
+  for _, monitor in ipairs(hl.get_monitors({ all = true })) do
+    if monitor.enabled and monitor.name == 'DP-5' then
+      mirror = monitor.name
+    elseif monitor.enabled and monitor.name:match('^HDMI%-A%-') then
+      if hdmi then return end -- Ambiguous with a second HDMI adapter.
+      hdmi = monitor
+    end
+  end
+  if not hdmi then return end
+
+  local mode = 'preferred'
+  for _, candidate in ipairs(hdmi.available_modes) do
+    if candidate.width == 1920 and candidate.height == 1080 and math.abs(candidate.refresh_rate - 60) < 0.1 then
+      mode = '1920x1080@60'
+      break
+    end
+  end
+  hl.monitor({ output = hdmi.name, mode = mode, position = 'auto', scale = 1, mirror = mirror })
+end
+
+hl.on('monitor.added', configureComet)
+hl.on('monitor.removed', configureComet)
+configureComet()
+
+{{ end -}}
 {{ if ne $extMonitor "" -}}
 hl.workspace_rule({ workspace = '2', monitor = 'desc:{{ $extMonitor }}' })
 hl.workspace_rule({ workspace = '3', monitor = 'desc:{{ $extMonitor }}' })
