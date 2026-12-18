@@ -27,10 +27,21 @@ class CometDisplayTests(unittest.TestCase):
             shim.write_text(render('dot_local/libexec/gamescope-session/executable_gamescope.tmpl'))
             select = runpy.run_path(str(shim))['select_mode']
         hdmi = '1 2 connected HDMI-A-1 0x0 1 1\n #0 3840x2160 30 3840 0 0 0 2160 0\n'
-        dp = ('3 4 connected DP-5 0x0 2 1\n #0 2560x1440 60 2560 0 0 0 1440 0\n'
+        dp = ('3 4 connected DP-3 0x0 2 1\n #0 2560x1440 60 2560 0 0 0 1440 0\n'
               ' #1 2560x1440 280 2560 0 0 0 1440 0\n')
-        self.assertEqual(select(hdmi + dp), ('DP-5', 2560, 1440, 280))
-        self.assertEqual(select(dp.replace('connected', 'disconnected') + hdmi), ('HDMI-A-1', 3840, 2160, 30))
+        with tempfile.TemporaryDirectory() as directory:
+            drm = Path(directory)
+            edid = drm / 'card2-HDMI-A-1/edid'
+            edid.parent.mkdir()
+            (edid.parent / 'connector_id').write_text('1\n')
+            edid.write_bytes(bytes(54) + b'\0\0\0\xfc\0ROG PG248Q\n  ' + bytes(56))
+            self.assertEqual(select(hdmi + dp, drm), ('DP-3', 2560, 1440, 280))
+            self.assertEqual(select(hdmi, drm), ('HDMI-A-1', 3840, 2160, 30))
+            self.assertEqual(select(hdmi.replace('1 2 connected', '9 2 connected') + dp, drm)[0], 'HDMI-A-1')
+            edid.write_bytes(edid.read_bytes().replace(b'ROG PG248Q', b'LivingRoom'))
+            self.assertEqual(select(hdmi + dp.replace('DP-3', 'DP-5'), drm)[0], 'HDMI-A-1')
+            edid.unlink()
+            self.assertEqual(select(hdmi + dp, drm)[0], 'HDMI-A-1')
 
     @unittest.skipUnless(shutil.which('lua'), 'requires Lua')
     def test_hyprland_hdmi_policy(self):
@@ -43,24 +54,29 @@ class CometDisplayTests(unittest.TestCase):
           on = function(event, fn) events[event] = fn end,
           workspace_rule = function() end, window_rule = function() end,
         }
-        local hdmi = {name = 'HDMI-A-1', enabled = true, available_modes = {{width = 1920, height = 1080, refresh_rate = 59.94}}}
-        monitors = {hdmi, {name = 'eDP-1'}}
+        local tv = {name = 'HDMI-A-1', enabled = true, description = 'Living Room TV'}
+        local dp = {name = 'DP-3', enabled = true, description = 'Dell Inc. AW2725D Example'}
+        local comet = {name = tv.name, enabled = true, description = 'ASUSTek COMPUTER INC ROG PG248Q Example'}
+        monitors = {tv, dp, {name = 'eDP-1', enabled = true}}
         """
         check = """
-        local rule = assert(outputs[hdmi.name])
-        assert(rule.mode == '1920x1080@60' and rule.mirror == '')
-        monitors[3] = {name = 'DP-5', enabled = true}
-        events['monitor.added'](monitors[3])
-        assert(outputs[hdmi.name].mirror == 'DP-5')
-        assert(not outputs['eDP-1'] and not outputs['DP-5'])
-        hdmi.available_modes = {}
-        events['monitor.added'](hdmi)
-        assert(outputs[hdmi.name].mode == 'preferred')
-        monitors[3].enabled = false
-        events['monitor.removed'](monitors[3])
-        assert(outputs[hdmi.name].mirror == '')
+        assert(not next(outputs))
+        monitors[1] = comet
+        events['monitor.added'](comet)
+        local key = 'desc:' .. comet.description
+        assert(outputs[key].mode == 'preferred' and outputs[key].mirror == 'DP-3')
+        dp.enabled = false
+        events['monitor.removed'](dp)
+        assert(outputs[key].mirror == '')
+        dp.enabled, dp.name = true, 'DP-5'
+        events['monitor.added'](dp)
+        assert(outputs[key].mirror == 'DP-5')
+        monitors[1] = tv
+        events['monitor.added'](tv)
+        for output in pairs(outputs) do assert(output == key) end
         """
-        subprocess.run(['lua', '-'], input=setup + render(rules) + check, text=True, check=True)
+        for fixture in (setup, setup.replace(' Example', '')):
+            subprocess.run(['lua', '-'], input=fixture + render(rules) + check, text=True, check=True)
         for other in (render(rules, 'other'), render(rules, platform='darwin')):
             subprocess.run(['lua', '-'], input=setup + other + '\nassert(not next(outputs) and not next(events))',
                            text=True, check=True)
