@@ -7,19 +7,24 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'home/exact_bin/executable_kanata-wait-ready'
 
 
 class ReadinessTests(unittest.TestCase):
-    def test_waits_for_every_connected_configured_keyboard(self):
+    def load_helper(self):
         self.assertTrue(HELPER.exists(), 'Missing Kanata readiness check')
         loader = importlib.machinery.SourceFileLoader('kanata_ready', str(HELPER))
         spec = importlib.util.spec_from_loader(loader.name, loader)
         assert spec is not None
         module = importlib.util.module_from_spec(spec)
         loader.exec_module(module)
+        return module
+
+    def test_waits_for_every_connected_configured_keyboard(self):
+        module = self.load_helper()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             first, second, absent = [root / name for name in ('first', 'second', 'absent')]
@@ -37,6 +42,43 @@ class ReadinessTests(unittest.TestCase):
                         module.wait_ready(os.getpid(), config, timeout=0)
                     poll.register(second_fd, select.EPOLLIN)
                     module.wait_ready(os.getpid(), config, timeout=0)
+
+    def test_hotplug_during_startup(self):
+        wait_ready = self.load_helper().wait_ready
+        for action in ('disconnect', 'renumber', 'unregistered', 'all_gone'):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                laptop, old, new, usb = [root / n for n in ('laptop', 'event9', 'event256', 'keychron')]
+                for dev in (laptop, old, new):
+                    os.mkfifo(dev)
+                usb.symlink_to(old)
+                config = root / 'kanata.kbd'
+                config.write_text(f'(defcfg linux-dev ("{laptop}" "{usb}"))')
+                with (
+                    laptop.open('r+b', buffering=0) as built_in,
+                    new.open('r+b', buffering=0) as replacement,
+                    select.epoll() as poll,
+                ):
+                    poll.register(built_in, select.EPOLLIN)
+
+                    def change(_):
+                        usb.unlink()
+                        if action == 'all_gone':
+                            laptop.unlink()
+                        if action in ('renumber', 'unregistered'):
+                            usb.symlink_to(new)
+                        if action == 'renumber':
+                            poll.register(replacement, select.EPOLLIN)
+
+                    with patch('time.sleep', side_effect=change), patch('time.monotonic', side_effect=[0, 0, 1]):
+                        if action == 'unregistered':
+                            with self.assertRaisesRegex(TimeoutError, 'event256'):
+                                wait_ready(os.getpid(), config, timeout=1)
+                        elif action == 'all_gone':
+                            with self.assertRaisesRegex(ValueError, 'No configured'):
+                                wait_ready(os.getpid(), config, timeout=1)
+                        else:
+                            wait_ready(os.getpid(), config, timeout=1)
 
     def test_cli_waits_for_delayed_keyboard_registration(self):
         with tempfile.TemporaryDirectory() as directory:

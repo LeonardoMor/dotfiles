@@ -14,11 +14,17 @@ def wait_ready(pid, config, timeout=10):
     match = re.search(r'\blinux-dev\s+\(([^()]*)\)', Path(config).read_text())
     if not match:
         raise ValueError('Kanata readiness requires an explicit linux-dev list')
-    devices = {str(Path(path).resolve()) for path in shlex.split(match[1]) if Path(path).exists()}
-    if not devices:
-        raise ValueError('No configured Kanata keyboards are connected')
+    paths = [Path(path) for path in shlex.split(match[1])]
     deadline = time.monotonic() + timeout
     while True:
+        devices = set()
+        for path in paths:
+            try:
+                devices.add(str(path.resolve(strict=True)))
+            except FileNotFoundError:
+                continue
+        if not devices:
+            raise ValueError('No configured Kanata keyboards are connected')
         registered = set()
         # Kanata adds a device to epoll only after its grab/ungrab/grab sequence succeeds.
         for info in Path(f'/proc/{pid}/fdinfo').iterdir():
