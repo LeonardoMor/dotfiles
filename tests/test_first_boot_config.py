@@ -25,21 +25,21 @@ class FirstBootConfig(unittest.TestCase):
             '--override-data', json.dumps(data), 'execute-template', '--file', str(HOME_SOURCE / file),
         ], env={'HOME': str(self.root), 'PATH': os.environ['PATH']}, text=True)
 
-    def run_shell(self, script, fail_at=''):
+    def run_shell(self, script, fail_at='', effective='passwordauthentication no\nkbdinteractiveauthentication no'):
         # sudo only records arguments, even inside the isolated mount/network namespace.
         stub = '''sudo() {
     printf '%s\\n' "$*" >> "$HOME/calls"
-    [[ $* != "$FAIL_AT" ]] || return 42
     case $1 in
         mktemp) printf '%s\\n' fixture-candidate ;;
-        sshd) [[ $2 != -T ]] || printf 'passwordauthentication no\\nkbdinteractiveauthentication no\\n' ;;
+        sshd) [[ $2 != -T ]] || printf '%s\\n' "$EFFECTIVE" ;;
     esac
+    [[ $* != "$FAIL_AT" ]] || return 42
 }
 '''
         log = self.root / 'calls'
         log.unlink(missing_ok=True)
         result = subprocess.run(sandbox_command(self.root, ['/usr/bin/bash'], {
-            'HOME': str(self.root), 'PATH': '/usr/bin', 'FAIL_AT': fail_at,
+            'HOME': str(self.root), 'PATH': '/usr/bin', 'FAIL_AT': fail_at, 'EFFECTIVE': effective,
         }), input=stub + script, text=True, capture_output=True)
         return result.returncode, log.read_text().splitlines()
 
@@ -55,6 +55,30 @@ class FirstBootConfig(unittest.TestCase):
         self.assertFalse(any(c.startswith(('sshd ', 'mv ', 'systemctl ')) for c in calls))
         for platform, osid in [('linux', 'linux-arch'), ('darwin', 'darwin')]:
             self.assertNotIn('ssh-keygen', self.render(file, osid=osid, platform=platform))
+
+    def test_ssh_requires_both_disabled_settings_before_publication(self):
+        script = self.render('.chezmoiscripts/run_once_after_95ssh-access.sh.tmpl')
+        valid = 'PasswordAuthentication no\nKbdInteractiveAuthentication no'
+        inspect = 'sshd -T -f fixture-candidate'
+        publish = 'mv fixture-candidate /etc/ssh/sshd_config'
+        for output in (valid, valid.lower()):
+            with self.subTest(output=output):
+                rc, calls = self.run_shell(script, effective=output)
+                self.assertEqual(rc, 0)
+                self.assertLess(calls.index(inspect), calls.index(publish))
+
+        for output, failure in (
+            ('PasswordAuthentication yes\nKbdInteractiveAuthentication no', ''),
+            ('PasswordAuthentication no\nKbdInteractiveAuthentication yes', ''),
+            ('PasswordAuthentication no', ''), ('KbdInteractiveAuthentication no', ''),
+            ('', ''), ('Not' + valid, ''), (valid + ' extra', ''), (valid, inspect),
+        ):
+            with self.subTest(output=output, failure=failure):
+                rc, calls = self.run_shell(script, fail_at=failure, effective=output)
+                self.assertNotEqual(rc, 0)
+                self.assertIn(inspect, calls)
+                self.assertFalse(any(c.startswith(('mv ', 'systemctl ')) for c in calls))
+                self.assertIn('rm -f fixture-candidate', calls)
 
     def test_firewall_is_enabled_at_boot_only_after_rules_succeed(self):
         file = '.chezmoiscripts/linux/run_once_after_05enable-firewall.sh.tmpl'

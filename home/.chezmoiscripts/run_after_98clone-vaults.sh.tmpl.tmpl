@@ -1,0 +1,66 @@
+{{- if ne .chezmoi.os "windows" -}}
+#!/usr/bin/env bash
+
+{{ if eq .osid "linux-cachyos" -}}
+set +x
+unset OP_SESSION "${!OP_SESSION_@}" OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
+{{ end -}}
+source "$HOME/bin/utils.sh" || exit 1
+
+is-installed git || {
+{{- if eq .osid "linux-cachyos" }}
+    emit f 'Git is required to restore Obsidian vaults' 1
+{{- else }}
+    emit w 'git is not yet installed. Clone vaults manually later' 0
+{{- end }}
+}
+
+VAULTS=(
+    Splunk_Cloud_Support
+    Meta_Work
+    {{ if and (ne .chezmoi.hostname .workHost) (ne .chezmoi.hostname "infinity") -}} Codice {{- end }}
+)
+
+VAULTSDIR={{ .vaultsDir | quote }}
+{{ if eq .chezmoi.hostname "infinity" }}
+CODICE_FSTAB_LINE='192.168.100.144:/mnt/user/Codice  /mnt/Codice  nfs4  rw,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=600,x-systemd.mount-timeout=30,hard,noatime,nconnect=4,timeo=600,retrans=2  0  0'
+
+setup-codice() {
+    local entry
+    [[ ! -L $VAULTSDIR/Codice && ! -e $VAULTSDIR/Codice ]] || emit f "Refusing to replace $VAULTSDIR/Codice" 1
+    timeout 3 bash -c ': > "/dev/tcp/$1/2049"' _ "${CODICE_FSTAB_LINE%%:*}" 2>/dev/null
+    case $? in
+        0) ;;
+        1|124) emit w 'Rook NFS is unreachable; deferring Codice until the next apply'; return 0 ;;
+        *) emit f 'Failed to check Rook NFS availability' 1 ;;
+    esac
+    [[ ! -L /mnt/Codice ]] || emit f 'Refusing a symlink at /mnt/Codice' 1
+    entry=$(awk '$1 !~ /^#/ && $2 == "/mnt/Codice"' /etc/fstab) || return 1
+    if [[ -z $entry ]]; then
+        printf '\n%s\n' "$CODICE_FSTAB_LINE" | sudo tee --append /etc/fstab >/dev/null || return 1
+    elif [[ $entry != "$CODICE_FSTAB_LINE" ]]; then
+        emit f 'Conflicting /mnt/Codice entry in /etc/fstab' 1
+    fi
+    sudo mkdir -p /mnt/Codice || return 1
+    sudo systemctl daemon-reload || return 1
+    sudo systemctl start mnt-Codice.mount || return 1
+    ln --symbolic --no-target-directory /mnt/Codice "$VAULTSDIR/Codice"
+}
+{{ end }}
+
+[[ -d $VAULTSDIR ]] || mkdir -p "$VAULTSDIR" || exit 1
+{{ if eq .chezmoi.hostname "infinity" }}
+[[ -L $VAULTSDIR/Codice && $(readlink "$VAULTSDIR/Codice") == /mnt/Codice ]] || setup-codice || exit 1
+{{ end }}
+
+for vault in "${VAULTS[@]}"; do
+    [[ -d $VAULTSDIR/$vault ]] && continue
+    [[ ! -e $VAULTSDIR/$vault && ! -L $VAULTSDIR/$vault ]] || {
+        emit e "Refusing to replace $VAULTSDIR/$vault" 1
+    }
+    git clone "https://github.com/LeonardoMor/${vault}.git" "$VAULTSDIR/$vault" || exit 1
+done
+{{ end -}}
+{{/*
+vim: filetype=sh.gotmpl
+*/}}

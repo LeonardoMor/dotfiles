@@ -93,11 +93,11 @@ Real convergence from minimal CachyOS SHALL be considered verified only by an ex
 - **THEN** an immediate verification-only apply produces no unexplained changes; it is not required to complete the first deployment
 - **AND** after reboot and graphical login the specified services have the intended ownership and activation states, including on-demand units
 
-#### Scenario: Build a clean base for either guest role
-- **WHEN** preparing a new reduced smoke or full acceptance run
+#### Scenario: Build a clean installation baseline
+- **WHEN** preparing a new acceptance run
 - **THEN** use the verified official CachyOS Desktop ISO and select No Desktop, the workstation (not server) base, `linux-cachyos`, UEFI Limine and Btrfs with default subvolumes, as recorded in the checked-in profile
 - **AND** before authorizing a write, verify guest identity, UEFI, one approved blank writable disk by serial and size, and explicit ESP/root layout; never include disk selectors, credentials or commands in the fragment or deploy it into HOME
-- **AND** reject the old systemd-boot/ext4/server checkpoint for both roles; exact `cachy-validation` runs reduced smoke only, and full acceptance requires a different ordinary nodename
+- **AND** reject the old systemd-boot/ext4/server checkpoint
 
 #### Scenario: Prove the installed baseline before bootstrap
 - **WHEN** the ISO is detached and the installed guest boots its own disk
