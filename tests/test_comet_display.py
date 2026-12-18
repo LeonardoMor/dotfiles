@@ -73,6 +73,7 @@ case $* in
             printf '%s\n' "$BEFORE"
         fi ;;
     '-i testing eval '*)
+        printf 'do\n%s\nend\n' "$4" >> "$HOME/actions.lua"
         if [[ $* == *'disabled = true'* ]]; then
             touch "$HOME/done"
         elif [[ $* == *'disabled = false'* ]]; then
@@ -89,6 +90,7 @@ esac""")]:
 
             def invoke(*args, before=(dp, hdmi), after=(), ddc=0):
                 log.write_text('')
+                (home / 'actions.lua').write_text('')
                 (home / 'done').unlink(missing_ok=True)
                 (home / 'enabled').unlink(missing_ok=True)
                 return subprocess.run(['bash', script, *args], text=True, capture_output=True, timeout=8, env={
@@ -108,6 +110,80 @@ esac""")]:
                 result = invoke(flag, before=[source, dict(target, disabled=True)], after=[target, dict(source, disabled=True)])
                 self.assertEqual(result.returncode, 0, result.stderr)
                 calls = log.read_text()
+                self.assertLess(calls.index("hl.env('INFINITY_DISPLAY', '')"), calls.index('disabled = false'))
                 self.assertLess(calls.index('disabled = false'), calls.index('setvcp 60 ' + value))
                 self.assertLess(calls.index('setvcp 60 ' + value), calls.index('disabled = true'))
                 self.assertIn('hl.dsp.workspace.move', calls)
+
+            rules = 'dot_config/hypr/exact_custom/rules.lua.tmpl'
+            self.assertNotIn('INFINITY_DISPLAY', render(rules, 'other'))
+            (home / 'rules.lua').write_text(render(rules))
+            for flag, target, source in [('--kvm', hdmi, dp), ('--dp', dp, hdmi)]:
+                state = [target, dict(source, disabled=True)]
+                for before, mode in [([target, source], 'switch'), (state, 'repeat')]:
+                    result = invoke(flag, before=before, after=state)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    args = ['lua', '-', str(target['name']), str(source['name']), mode]
+                    subprocess.run(args, cwd=home, check=True, text=True, input="""
+local target, source, mode = arg[1], arg[2], arg[3]
+local panel = {name = 'eDP-1'}
+local active = {name = target}
+local displays = {['desc:Dell Inc. AW2725D'] = 'DP-3', ['desc:ASUSTek COMPUTER INC ROG PG248Q'] = 'HDMI-A-1'}
+local from = mode == 'switch' and {name = source} or active
+local workspaces = {{id = 1, monitor = panel}, {id = 7, monitor = panel}, {id = 6, monitor = from}}
+local disabled, fail = false, true
+local rules, env = {}, {}
+os.getenv = function(key) return env[key] end
+hl = {
+  env = function(k, v) env[k] = v end,
+  get_monitor = function(name)
+    name = displays[name] or name
+    if name == target then return active end
+    if name == from.name then return from end
+  end,
+  get_workspaces = function() return workspaces end,
+  workspace_rule = function(r)
+    local old = rules[r.workspace] or {}
+    for k, v in pairs(r) do old[k] = v end
+    rules[r.workspace] = old
+  end,
+  window_rule = function() end,
+  monitor = function(r)
+    assert(displays[r.output] == source and r.disabled, 'unexpected monitor change: ' .. r.output)
+    disabled = true
+  end,
+  dsp = {workspace = {move = function(r) return r end}},
+  dispatch = function(r)
+    assert(r.monitor == target)
+    if fail then return {ok = false, error = 'move failed'} end
+    r.workspace.monitor = active
+    return {ok = true}
+  end,
+}
+package.preload['custom.rules'] = assert(loadfile('rules.lua'))
+require('custom.rules')
+env.INFINITY_DISPLAY = from.name == 'DP-3' and 'dp' or 'kvm'
+local ok, err = pcall(dofile, 'actions.lua')
+assert(not ok and err:match('move failed') and not disabled)
+rules = {}
+package.loaded['custom.rules'] = nil
+require('custom.rules')
+assert(not disabled)
+if mode == 'repeat' then assert(displays[rules['7'].monitor] == target, 'repeat reload lost workspace 7 on ' .. target) end
+fail = false
+dofile('actions.lua')
+assert(disabled == (mode == 'switch'))
+assert(workspaces[2].monitor == active and workspaces[1].monitor == panel and workspaces[3].monitor == active)
+local function check()
+  for _, id in ipairs({'2', '3', '4', '5', '7'}) do
+    local output = rules[id].monitor
+    assert((displays[output] or output) == target)
+  end
+  assert(rules['7'].persistent and rules['5'].gaps_in == 0)
+end
+check()
+rules, disabled = {}, false
+dofile('rules.lua')
+assert(disabled)
+check()
+""")

@@ -69,19 +69,23 @@ KVM='desc:ASUSTek COMPUTER INC ROG PG248Q'
 TARGET=${1#--}
 if [[ $TARGET == kvm ]]; then
     SOURCE=dp
-    ENABLE="output = '$KVM', mode = 'preferred'"
+    BIND=$KVM
+    MODE=preferred
     DISABLE=$DP
 else
     SOURCE=kvm
-    ENABLE="output = '$DP', mode = 'highres'"
+    BIND=$DP
+    MODE=highres
     DISABLE=$KVM
 fi
 
 read-outputs || emit f 'Cannot identify displays' 1
 DISABLED=$(jq -er --arg target "$TARGET" '.[$target].disabled | booleans | tostring' <<<"$OUTPUTS") ||
     emit f "No matching $TARGET display connected" 1
+# A reload must not disable the new input if workspace migration fails.
+hypr-lua "hl.env('INFINITY_DISPLAY', '')"
 if [[ $DISABLED == true ]]; then
-    hypr-lua "hl.monitor({ $ENABLE, disabled = false, position = 'auto', scale = 1 })"
+    hypr-lua "hl.monitor({ output = '$BIND', mode = '$MODE', disabled = false, position = 'auto', scale = 1 })"
     wait-output false || emit f "Could not enable $TARGET; leaving other outputs on" 1
 fi
 
@@ -93,14 +97,20 @@ read-outputs || emit f 'Cannot recheck displays' 1
 TO=$(jq -er --arg target "$TARGET" '.[$target] | select(.disabled == false) | .name' <<<"$OUTPUTS") ||
     emit f 'Target no longer active' 1
 FROM=$(jq -r --arg source "$SOURCE" '.[$source] | select(.disabled == false) | .name' <<<"$OUTPUTS") || exit 1
-[[ -n $FROM ]] || exit 0
 hypr-lua "
+{{- if eq .monitorProfile "alienware" }}
+    local external = require('custom.rules')('$BIND')
+{{- else }}
+    local external = {}
+{{- end }}
     for _, w in ipairs(hl.get_workspaces()) do
-        if w.id > 0 and w.monitor and w.monitor.name == '$FROM' then
-            hl.dispatch(hl.dsp.workspace.move({ workspace = w, monitor = '$TO' }))
+        if w.id > 0 and w.monitor and w.monitor.name ~= '$TO' and (external[w.id] or w.monitor.name == '$FROM') then
+            local result = hl.dispatch(hl.dsp.workspace.move({ workspace = w, monitor = '$TO' }))
+            assert(result.ok, result.error)
         end
     end
-    hl.monitor({ output = '$DISABLE', disabled = true })"
+    hl.env('INFINITY_DISPLAY', '$TARGET')
+    if '$FROM' ~= '' then hl.monitor({ output = '$DISABLE', disabled = true }) end"
 wait-output true || emit f 'Hyprland did not complete the display switch' 1
 {{- end -}}
 {{/* vim: filetype=sh.gotmpl */ -}}
