@@ -10,6 +10,8 @@ import unittest
 
 from test_cachyos_reproducibility import sandbox_command, write_fixture_utils
 
+PREREQUISITES = ('1password', '1password-cli', 'chezmoi', 'curl', 'nvm', 'python-pipx', 'uv')
+
 
 class GenvRuntimeTest(unittest.TestCase):
     def setUp(self):
@@ -49,20 +51,13 @@ class GenvRuntimeTest(unittest.TestCase):
         self.assertNotIn('test-only-secret', result.stdout + result.stderr)
         return result
 
-    def test_smoke_bootstrap_only_installs_required_prerequisites(self):
-        (self.bin / 'uname').unlink()
-        self.stub('uname', 'if [[ $1 == -n ]]; then echo "$FIXTURE_HOST"; else exec /usr/bin/uname "$@"; fi')
+    def test_bootstrap_installs_workstation_prerequisites(self):
         self.stub('paru', 'exit 17')  # Stop before any subsequent install or authentication.
-        for host in ('cachy-validation', 'cachy-validation.local'):
-            with self.subTest(host=host):
-                self.env['FIXTURE_HOST'] = host
-                self.log.write_text('')
-                result = self.invoke('/bin/bash', '/repo/.bootstrap/bootstrap.sh')
-                self.assertIn('Failed to install bootstrap prerequisites', result.stderr)
-                argv, = [line.split() for line in self.log.read_text().splitlines() if line.startswith('paru ')]
-                names = {arg for arg in argv[1:] if not arg.startswith('-')}
-                self.assertEqual(names, {'1password-cli', 'chezmoi', 'curl', 'git'} if host == 'cachy-validation'
-                                 else {'1password', '1password-cli', 'chezmoi', 'curl', 'nvm', 'python-pipx', 'uv'})
+        result = self.invoke('/bin/bash', '/repo/.bootstrap/bootstrap.sh')
+        self.assertIn('Failed to install bootstrap prerequisites', result.stderr)
+        argv, = [line.split() for line in self.log.read_text().splitlines() if line.startswith('paru ')]
+        names = {arg for arg in argv[1:] if not arg.startswith('-')}
+        self.assertEqual(names, set(PREREQUISITES))
 
     def test_bootstrap_aborts_before_install_if_mirror_ranking_is_unavailable_or_fails(self):
         ranker = self.bin / 'cachyos-rate-mirrors'
@@ -112,17 +107,16 @@ class GenvRuntimeTest(unittest.TestCase):
             f'[options]\nArchitecture = auto\nSigLevel = Never\nRootDir = {self.root}\nDBPath = {db}\n'
             f'CacheDir = {cache}\nLogFile = {self.root}/pacman.log\nDisableSandbox\n'
             f'[fixture]\nServer = file://{self.root}\n[base]\nServer = file://{self.root}\n')
-        smoke = ('1password-cli', 'chezmoi', 'curl', 'git')
         legacy, blocker, old = (package(n) for n in ('legacy', 'blocker', 'updatable'))
         native('repo-add', self.root / 'base.db.tar.gz', legacy, blocker)
         native('repo-add', self.root / 'fixture.db.tar.gz', package('successor', metadata='replaces = legacy\n'),
-               package('updatable', '2-1'), *(package(n, metadata='conflict = blocker\n') for n in ('paru', *smoke)))
+               package('updatable', '2-1'), *(package(n, metadata='conflict = blocker\n') for n in ('paru', *PREREQUISITES)))
 
-        for manager, targets in (('pacman', ('paru',)), ('paru', smoke)):
+        for manager, targets in (('pacman', ('paru',)), ('paru', PREREQUISITES)):
             if manager == 'paru':
                 self.stub('paru', 'exit 17')
             self.log.write_text('')
-            self.invoke('--unshare-uts', '--hostname', 'cachy-validation', '/bin/bash', '/repo/.bootstrap/bootstrap.sh')
+            self.invoke('/bin/bash', '/repo/.bootstrap/bootstrap.sh')
             calls = self.log.read_text().splitlines()
             self.assertEqual(['sudo cachyos-rate-mirrors'], calls[:-1])
             call = calls[-1]

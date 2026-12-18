@@ -18,6 +18,25 @@ Chezmoi SHALL own the stable authored shell, terminal, editor, desktop, theme, k
 - **AND** compare expected paths, file modes/ownership, symlink destinations and relevant setting values; a source-tree match or file-exists check alone is not parity
 - **AND** use synthetic identity/secret inputs, separate machine-specific settings from transferable ones, and report every unexplained difference
 
+#### Scenario: Interactive first run on CachyOS
+- **WHEN** the post-deploy hook runs on CachyOS
+- **THEN** open Neovim interactively, retain tmux plugin setup, and run `gh auth status` if the GitHub CLI is available
+- **AND** offer `gh auth login` only when that check fails, leaving browser authorization to the owner
+- **AND** do not pass the bootstrap's 1Password session to the editor, plugins or GitHub CLI
+- **AND** an unchanged second apply does not repeat the hook
+
+#### Scenario: Restore Obsidian vaults after GitHub authentication
+- **WHEN** a CachyOS workstation runs its first apply
+- **THEN** automatically clone missing `Splunk_Cloud_Support` and `Meta_Work` vaults into `~/Projects` without forwarding the bootstrap's 1Password session
+- **AND** only set up `/mnt/Codice` and its link on Infinity when `192.168.100.144:2049` accepts a TCP connection within three seconds; if unreachable, leave mount configuration untouched, restore the other vaults and retry Codice on a later apply
+- **AND** never clone `Codice` on Infinity or the work host; clone it over HTTPS on other workstations without requiring LAN access
+- **AND** preserve existing vault directories and fail on clone errors so a retry can finish missing vaults
+- **AND** use synthetic repositories for disposable tests
+
+#### Scenario: Install Obsidian profile assets
+- **WHEN** the package hook installs Obsidian during the first CachyOS apply
+- **THEN** the profile hook installs missing plugin and theme assets without forwarding the bootstrap 1Password session or overwriting existing assets
+
 ### Requirement: Configuration source placement follows documented destinations
 A configuration source SHALL be centralized only when the tool's official documentation shows that its native destination changes by operating system; home-relative and Linux-only configurations SHALL remain in their corresponding home layout.
 
@@ -35,7 +54,7 @@ The CachyOS desired state SHALL contain neither an Alacritty configuration nor a
 
 #### Scenario: Source and package modules are inspected
 - **WHEN** the resulting CachyOS source and package declarations are checked
-- **THEN** no managed Alacritty configuration exists
+- **THEN** no managed Alacritty configuration exists and an apply preserves any existing `~/.config/alacritty` directory and its contents
 - **AND** `alacritty` is absent from selected package modules
 
 ### Requirement: Generated application state remains application-owned

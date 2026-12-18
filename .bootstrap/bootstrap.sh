@@ -58,11 +58,7 @@ fi
 
 emit i 'Installing bootstrap prerequisites'
 host=$(uname -n) || emit f 'Cannot determine the bootstrap host' 1
-if [[ $host == cachy-validation ]]; then
-    prerequisites=(1password-cli chezmoi curl git)
-else
-    prerequisites=(1password 1password-cli chezmoi curl nvm python-pipx uv)
-fi
+prerequisites=(1password 1password-cli chezmoi curl nvm python-pipx uv)
 paru --sync --refresh --sysupgrade --needed --noconfirm --ask=2 "${prerequisites[@]}" || emit f 'Failed to install bootstrap prerequisites' 1
 
 if pacman -Q genv >/dev/null 2>&1; then

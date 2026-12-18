@@ -6,7 +6,7 @@ Leonardo wants a fresh, minimal CachyOS machine with no desktop to become his In
 
 - Use Infinity's maintained tools and effective authored settings as the reference. Start with the reviewed `master` snapshot `9c8d85fe6d4e8882b0a1f7e5913d643f336efd70`; reconcile differences with read-only Infinity evidence. Git alone does not prove live parity.
 - Install the tools, deploy their configuration, and provide the desktop/session setup they need in that one invocation. Honor the actual hardware/host guards; a different hostname must still receive the shared workstation setup.
-- Start both guest roles from the official Desktop ISO, without a preinstalled desktop or greeter, on UEFI Limine/Btrfs with workstation settings. Reserve exact `cachy-validation` for reduced desktop/greeter smoke; use a different ordinary hostname for full acceptance. The server-settings conversion is legacy compatibility, not a validation baseline. No general pruning or production deployment is in scope.
+- Start the guest from the official Desktop ISO, without a preinstalled desktop or greeter, on UEFI Limine/Btrfs with workstation settings. The server-settings conversion is legacy compatibility, not a validation baseline. No general pruning or production deployment is in scope.
 
 ## Capabilities
 

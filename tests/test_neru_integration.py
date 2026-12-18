@@ -37,6 +37,7 @@ class RungameNeruTests(unittest.TestCase):
             env.update({
                 'HOME': str(home),
                 'CALL_LOG': str(log),
+                'NERU_PENDING': '0',
                 'NERU_STATE': 'active',
                 'SHOW_STATUS': '0',
                 'STOP_STATUS': '0',
@@ -47,10 +48,18 @@ class RungameNeruTests(unittest.TestCase):
             })
             env.update(settings)
             stubs = r'''
+sleep() {
+    printf 'sleep\n' >> "$CALL_LOG"
+    NERU_PENDING=0
+}
 systemctl() {
     printf 'systemctl %s\n' "$*" >> "$CALL_LOG"
     case "$*" in
         '--user is-active neru.service')
+            if [[ $NERU_PENDING == 1 ]]; then
+                printf 'deactivating\n'
+                return 3
+            fi
             printf '%s\n' "$NERU_STATE"
             return "$SHOW_STATUS"
             ;;
@@ -115,6 +124,27 @@ game-performance() {
             result, calls = self.run_game(NERU_STATE=state, SHOW_STATUS=status)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(calls[-3:], ['systemctl --user stop neru.service', 'game', 'systemctl --user start neru.service'])
+
+    def test_rechecks_neru_after_pending_stop_or_restart(self):
+        query = 'systemctl --user is-active neru.service'
+        for state, status, expected, actions in [
+            ('inactive', '3', 0, ['game']),
+            ('active', '0', 0, ['systemctl --user stop neru.service', 'game', 'systemctl --user start neru.service']),
+            ('', '1', 1, []),
+        ]:
+            with self.subTest(state=state, status=status):
+                result, calls = self.run_game(NERU_PENDING='1', NERU_STATE=state, SHOW_STATUS=status)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertEqual(calls, [query, 'sleep', query] + actions)
+                if expected:
+                    self.assertIn('Unable to read Neru service state', result.stderr)
+
+    def test_pending_neru_timeout_aborts_without_replacing_job(self):
+        result, calls = self.run_game(NERU_STATE='deactivating', SHOW_STATUS='3')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('Timed out waiting for Neru', result.stderr)
+        self.assertGreater(calls.count('sleep'), 1)
+        self.assertEqual(set(calls), {'systemctl --user is-active neru.service', 'sleep'})
 
     def test_does_not_launch_game_when_state_query_fails(self):
         result, calls = self.run_game(NERU_STATE='', SHOW_STATUS='1')
