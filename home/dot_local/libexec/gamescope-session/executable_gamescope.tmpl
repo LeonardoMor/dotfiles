@@ -7,13 +7,32 @@ import subprocess
 import sys
 
 
-def select_mode(text):
+def is_comet(connector, connector_id, drm_root):
+    if not connector.startswith('HDMI-A-'):
+        return False
+    for path in drm_root.glob(f'card*-{connector}/edid'):
+        try:
+            if path.with_name('connector_id').read_text().strip() != connector_id:
+                continue
+            edid = path.read_bytes()
+        except OSError:
+            continue
+        # EDID base block: four 18-byte descriptors, tag 0xfc is the monitor name.
+        for offset in range(54, 126, 18):
+            descriptor = edid[offset:offset + 18]
+            if descriptor.startswith(b'\0\0\0\xfc\0') and descriptor[5:].strip() == b'ROG PG248Q':
+                return True
+    return False
+
+
+def select_mode(text, drm_root=Path('/sys/class/drm')):
     connector = None
     candidates = []
     for line in text.splitlines():
         header = re.fullmatch(r'\s*\d+\s+\d+\s+(connected|disconnected)\s+([\w-]+)\s+\d+x\d+\s+\d+\s+\d+(?:,\s*\d+)*\s*', line)
         if header:
             connector = header[2] if header[1] == 'connected' else None
+            comet = connector and is_comet(connector, line.split()[0], drm_root)
         elif connector and line.lstrip().startswith('#'):
             mode = re.match(r'\s*#\d+\s+\S+\s+(\d+(?:\.\d+)?)\s+(\d+)\s+\d+\s+\d+\s+\d+\s+(\d+)\s+', line)
             if not mode:
@@ -25,7 +44,7 @@ def select_mode(text):
             if not (0 < width <= 32768 and 0 < height <= 32768 and 0 < refresh <= 2000):
                 raise ValueError('Invalid display mode: ' + line)
             external = not connector.startswith(('eDP-', 'LVDS-', 'DSI-'))
-            candidates.append(((external, width * height, width, height, refresh),
+            candidates.append(((external, not comet, width * height, width, height, refresh),
                                (connector, width, height, refresh)))
     if not candidates:
         raise ValueError('No connected display with usable progressive modes')

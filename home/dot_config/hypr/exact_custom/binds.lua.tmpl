@@ -26,6 +26,10 @@ hl.bind('SUPER + SHIFT + D', hl.dsp.exec_cmd('dms ipc call notifications toggleD
 
 hl.bind('CTRL + ALT + space', hl.dsp.exec_cmd('switch-layout'), { description = 'Switch keyboard layout' })
 hl.bind('SUPER + SHIFT + A', hl.dsp.exec_cmd('dms ipc call audio cycleoutput'), { description = 'Switch audio output' })
+{{ if and (eq .chezmoi.os "linux") (eq .chezmoi.hostname "infinity") }}
+hl.bind('SUPER + ALT + K', hl.dsp.exec_cmd('~/bin/switch-display --kvm'), { description = 'Use Comet X (HDMI 2)' })
+hl.bind('SUPER + ALT + D', hl.dsp.exec_cmd('~/bin/switch-display --dp'), { description = 'Use direct DisplayPort' })
+{{ end -}}
 
 hl.bind('SUPER + ALT + SHIFT + space', hl.dsp.exec_cmd('neru hints --action left_click'), { description = 'Neru hints' })
 hl.bind('SUPER + ALT + SHIFT + g', hl.dsp.exec_cmd('neru recursive_grid --action left_click'), { description = 'Neru recursive grid with click' })
