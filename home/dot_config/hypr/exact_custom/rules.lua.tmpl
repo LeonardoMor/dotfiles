@@ -4,28 +4,6 @@
 {{- else if eq .monitorProfile "asus-vg248" -}}
 {{-   $extMonitor = "ASUSTek COMPUTER INC VG248" -}}
 {{- end -}}
-{{ if and (eq .chezmoi.os "linux") (eq .chezmoi.hostname "infinity") -}}
--- The Comet advertises an ASUS EDID. Never attach the mirror rule to a reusable HDMI port.
-local function configureComet()
-  local comet, mirror = nil, ''
-  for _, monitor in ipairs(hl.get_monitors({ all = true })) do
-    local description = (monitor.description or '') .. ' '
-    if monitor.enabled and monitor.name:match('^HDMI%-A%-') and description:match('^ASUSTek COMPUTER INC ROG PG248Q ') then
-      comet = monitor
-    elseif monitor.enabled and monitor.name:match('^DP%-') and description:match('^Dell Inc%. AW2725D ') then
-      mirror = monitor.name
-    end
-  end
-  if comet then
-    hl.monitor({ output = 'desc:' .. comet.description, mode = 'preferred', position = 'auto', scale = 1, mirror = mirror })
-  end
-end
-
-hl.on('monitor.added', configureComet)
-hl.on('monitor.removed', configureComet)
-configureComet()
-
-{{ end -}}
 {{ if ne $extMonitor "" -}}
 hl.workspace_rule({ workspace = '2', monitor = 'desc:{{ $extMonitor }}' })
 hl.workspace_rule({ workspace = '3', monitor = 'desc:{{ $extMonitor }}' })

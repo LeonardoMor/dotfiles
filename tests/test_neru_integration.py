@@ -197,7 +197,7 @@ class NeruHyprlandBindingsTests(unittest.TestCase):
             'SUPER + ALT + SHIFT + ' + chord.rsplit('+', 1)[1].lower(): 'neru ' + command
             for chord, command in config['hotkeys'].items()
         }
-        binds = (ROOT / 'home/dot_config/hypr/exact_custom/binds.lua').read_text()
+        binds = (ROOT / 'home/dot_config/hypr/exact_custom/binds.lua.tmpl').read_text()
         actual = dict(re.findall(
             r"hl\.bind\('([^']+)', hl\.dsp\.exec_cmd\('(neru [^']+)'\)",
             binds,

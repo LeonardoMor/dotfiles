@@ -1,7 +1,6 @@
 import json
 from pathlib import Path
 import runpy
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -43,40 +42,72 @@ class CometDisplayTests(unittest.TestCase):
             edid.unlink()
             self.assertEqual(select(hdmi + dp, drm)[0], 'HDMI-A-1')
 
-    @unittest.skipUnless(shutil.which('lua'), 'requires Lua')
-    def test_hyprland_hdmi_policy(self):
-        rules = 'dot_config/hypr/exact_custom/rules.lua.tmpl'
-        setup = """
-        local monitors, events, outputs = {}, {}, {}
-        hl = {
-          get_monitors = function(opts) assert(opts.all); return monitors end,
-          monitor = function(rule) outputs[rule.output] = rule end,
-          on = function(event, fn) events[event] = fn end,
-          workspace_rule = function() end, window_rule = function() end,
-        }
-        local tv = {name = 'HDMI-A-1', enabled = true, description = 'Living Room TV'}
-        local dp = {name = 'DP-3', enabled = true, description = 'Dell Inc. AW2725D Example'}
-        local comet = {name = tv.name, enabled = true, description = 'ASUSTek COMPUTER INC ROG PG248Q Example'}
-        monitors = {tv, dp, {name = 'eDP-1', enabled = true}}
-        """
-        check = """
-        assert(not next(outputs))
-        monitors[1] = comet
-        events['monitor.added'](comet)
-        local key = 'desc:' .. comet.description
-        assert(outputs[key].mode == 'preferred' and outputs[key].mirror == 'DP-3')
-        dp.enabled = false
-        events['monitor.removed'](dp)
-        assert(outputs[key].mirror == '')
-        dp.enabled, dp.name = true, 'DP-5'
-        events['monitor.added'](dp)
-        assert(outputs[key].mirror == 'DP-5')
-        monitors[1] = tv
-        events['monitor.added'](tv)
-        for output in pairs(outputs) do assert(output == key) end
-        """
-        for fixture in (setup, setup.replace(' Example', '')):
-            subprocess.run(['lua', '-'], input=fixture + render(rules) + check, text=True, check=True)
-        for other in (render(rules, 'other'), render(rules, platform='darwin')):
-            subprocess.run(['lua', '-'], input=setup + other + '\nassert(not next(outputs) and not next(events))',
-                           text=True, check=True)
+    def test_display_bindings_and_host_guard(self):
+        binds = 'dot_config/hypr/exact_custom/binds.lua.tmpl'
+        config = render(binds)
+        for key, mode in [('K', 'kvm'), ('D', 'dp')]:
+            self.assertIn(f"'SUPER + ALT + {key}', hl.dsp.exec_cmd('~/bin/switch-display --{mode}')", config)
+        for host, os in [('other', 'linux'), ('infinity', 'darwin')]:
+            self.assertNotIn('switch-display', render(binds, host, os))
+            self.assertEqual(render('exact_bin/executable_switch-display.tmpl', host, os), '')
+
+    def test_switch_over_ssh(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            bin_dir = home / 'bin'
+            bin_dir.mkdir()
+            (bin_dir / 'utils.sh').write_text(render('.chezmoitemplates/utils'))
+            script = bin_dir / 'switch-display'
+            script.write_text(render('exact_bin/executable_switch-display.tmpl'))
+            log = home / 'calls'
+            log.touch()
+            for name, body in [('ddcutil', 'exit "$DDC_STATUS"'), ('hyprctl', r"""
+case $* in
+    'instances -j') echo '[{"instance":"testing"}]' ;;
+    '-i testing -j monitors all')
+        if [[ -f $HOME/done ]]; then
+            printf '%s\n' "$AFTER"
+        elif [[ -f $HOME/enabled ]]; then
+            printf '%s\n' "$BOTH"
+        else
+            printf '%s\n' "$BEFORE"
+        fi ;;
+    '-i testing eval '*)
+        if [[ $* == *'disabled = true'* ]]; then
+            touch "$HOME/done"
+        elif [[ $* == *'disabled = false'* ]]; then
+            touch "$HOME/enabled"
+        fi
+        echo ok ;;
+    *) exit 1 ;;
+esac""")]:
+                stub = bin_dir / name
+                stub.write_text('#!/usr/bin/env bash\necho "${0##*/} $*" >> "$HOME/calls"\n' + body)
+                stub.chmod(0o755)
+            dp = dict(name='DP-3', make='Dell Inc.', model='AW2725D', disabled=False)
+            hdmi = dict(name='HDMI-A-1', make='ASUSTek COMPUTER INC', model='ROG PG248Q', disabled=False)
+
+            def invoke(*args, before=(dp, hdmi), after=(), ddc=0):
+                log.write_text('')
+                (home / 'done').unlink(missing_ok=True)
+                (home / 'enabled').unlink(missing_ok=True)
+                return subprocess.run(['bash', script, *args], text=True, capture_output=True, timeout=8, env={
+                    'PATH': f'{bin_dir}:/usr/bin', 'HOME': directory, 'DDC_STATUS': str(ddc),
+                    'BEFORE': json.dumps(before), 'BOTH': json.dumps([dp, hdmi]), 'AFTER': json.dumps(after),
+                })
+
+            self.assertIn('--kvm', invoke('--help').stdout)
+            for args in [(), ('--dp', '--kvm'), ('--help', '--dp'), ('--bad',)]:
+                self.assertEqual(invoke(*args).returncode, 2)
+                self.assertEqual(log.read_text(), '')
+            self.assertEqual(invoke('--kvm', before=[dp, dict(hdmi, model='TV')]).returncode, 1)
+            self.assertNotIn(' eval ', log.read_text())
+            self.assertEqual(invoke('--kvm', ddc=1).returncode, 1)
+            self.assertNotIn('disabled = true', log.read_text())
+            for flag, value, target, source in [('--kvm', '0x12', hdmi, dp), ('--dp', '0x0f', dp, hdmi)]:
+                result = invoke(flag, before=[source, dict(target, disabled=True)], after=[target, dict(source, disabled=True)])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = log.read_text()
+                self.assertLess(calls.index('disabled = false'), calls.index('setvcp 60 ' + value))
+                self.assertLess(calls.index('setvcp 60 ' + value), calls.index('disabled = true'))
+                self.assertIn('hl.dsp.workspace.move', calls)
