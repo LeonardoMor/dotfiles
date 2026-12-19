@@ -61,12 +61,38 @@ class CometDisplayTests(unittest.TestCase):
             script.write_text(render('exact_bin/executable_switch-display.tmpl'))
             log = home / 'calls'
             log.touch()
-            for name, body in [('ddcutil', 'exit "$DDC_STATUS"'), ('hyprctl', r"""
+            for name, body in [('logger', 'exit 0'), ('notify-send', 'exit 0'), ('sleep', 'exit 0'), ('ddcutil', r"""
+case $* in
+    '--model AW2725D --noverify setvcp 60 '*)
+        if [[ $RACE == busy && ! -f $HOME/retried ]]; then
+            touch "$HOME/retried"
+            exit 1
+        fi
+        (( DDC_STATUS == 0 )) || exit "$DDC_STATUS"
+        printf '%s' "${6}" > "$HOME/input" ;;
+    '--model AW2725D getvcp 60')
+        value=$READBACK
+        if [[ -z $value ]]; then
+            [[ -f $HOME/input ]] || exit 1
+            value=$(<"$HOME/input")
+        fi
+        printf 'VCP code 0x60 (Input Source): input (sl=%s)\n' "$value" ;;
+    *) exit 1 ;;
+esac"""), ('hyprctl', r"""
 case $* in
     'instances -j') echo '[{"instance":"testing"}]' ;;
     '-i testing -j monitors all')
         if [[ -f $HOME/done ]]; then
             printf '%s\n' "$AFTER"
+            if [[ $RACE == rebound && ! -f $HOME/retried ]]; then
+                mv "$HOME/done" "$HOME/retried"
+            elif [[ $RACE == disconnect && ! -f $HOME/retried ]]; then
+                printf '0x0f' > "$HOME/input"
+                touch "$HOME/retried"
+            fi
+        elif [[ $RACE == reconnect && -f $HOME/input && ! -f $HOME/retried ]]; then
+            touch "$HOME/retried"
+            echo '[]'
         elif [[ -f $HOME/enabled ]]; then
             printf '%s\n' "$BOTH"
         else
@@ -88,13 +114,15 @@ esac""")]:
             dp = dict(name='DP-3', make='Dell Inc.', model='AW2725D', disabled=False)
             hdmi = dict(name='HDMI-A-1', make='ASUSTek COMPUTER INC', model='ROG PG248Q', disabled=False)
 
-            def invoke(*args, before=(dp, hdmi), after=(), ddc=0):
+            def invoke(*args, before=(dp, hdmi), after=(), ddc=0, readback='', race=''):
                 log.write_text('')
                 (home / 'actions.lua').write_text('')
+                (home / 'retried').unlink(missing_ok=True)
+                (home / 'input').unlink(missing_ok=True)
                 (home / 'done').unlink(missing_ok=True)
                 (home / 'enabled').unlink(missing_ok=True)
                 return subprocess.run(['bash', script, *args], text=True, capture_output=True, timeout=8, env={
-                    'PATH': f'{bin_dir}:/usr/bin', 'HOME': directory, 'DDC_STATUS': str(ddc),
+                    'PATH': f'{bin_dir}:/usr/bin', 'HOME': directory, 'DDC_STATUS': str(ddc), 'READBACK': readback, 'RACE': race,
                     'BEFORE': json.dumps(before), 'BOTH': json.dumps([dp, hdmi]), 'AFTER': json.dumps(after),
                 })
 
@@ -104,6 +132,14 @@ esac""")]:
                 self.assertEqual(log.read_text(), '')
             self.assertEqual(invoke('--kvm', before=[dp, dict(hdmi, model='TV')]).returncode, 1)
             self.assertNotIn(' eval ', log.read_text())
+            state = [hdmi, dict(dp, disabled=True)]
+            for value in ['0x0f', '0x120', 'unknown']:
+                result = invoke('--kvm', after=state, readback=value)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('getvcp 60', log.read_text())
+                self.assertNotIn('disabled = true', log.read_text())
+                self.assertIn('logger -t switch-display', log.read_text())
+                self.assertIn('notify-send -u critical', log.read_text())
             self.assertEqual(invoke('--kvm', ddc=1).returncode, 1)
             self.assertNotIn('disabled = true', log.read_text())
             for flag, value, target, source in [('--kvm', '0x12', hdmi, dp), ('--dp', '0x0f', dp, hdmi)]:
@@ -114,6 +150,21 @@ esac""")]:
                 self.assertLess(calls.index('disabled = false'), calls.index('setvcp 60 ' + value))
                 self.assertLess(calls.index('setvcp 60 ' + value), calls.index('disabled = true'))
                 self.assertIn('hl.dsp.workspace.move', calls)
+
+            for race in ['reconnect', 'rebound', 'busy']:
+                result = invoke('--kvm', after=state, race=race)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('complete output=HDMI-A-1', log.read_text())
+                self.assertTrue((home / 'done').exists())
+            result = invoke('--kvm', after=[dp], race='disconnect')
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(log.read_text().count('setvcp 60'), 1)
+            self.assertEqual((home / 'input').read_text(), '0x0f')
+            result = invoke('--dp', after=[dp, hdmi], readback='0x0f')
+            self.assertEqual(result.returncode, 1)
+            self.assertNotIn("hl.env('INFINITY_DISPLAY', 'dp')", log.read_text())
+            self.assertNotIn('setvcp', log.read_text())
+            self.assertIn('notify-send', log.read_text())
 
             rules = 'dot_config/hypr/exact_custom/rules.lua.tmpl'
             self.assertNotIn('INFINITY_DISPLAY', render(rules, 'other'))
@@ -131,6 +182,8 @@ local active = {name = target}
 local displays = {['desc:Dell Inc. AW2725D'] = 'DP-3', ['desc:ASUSTek COMPUTER INC ROG PG248Q'] = 'HDMI-A-1'}
 local from = mode == 'switch' and {name = source} or active
 local workspaces = {{id = 1, monitor = panel}, {id = 7, monitor = panel}, {id = 6, monitor = from}}
+local transient = {id = 8, monitor = from}
+table.insert(workspaces, transient)
 local disabled, fail = false, true
 local rules, env = {}, {}
 os.getenv = function(key) return env[key] end
@@ -156,6 +209,7 @@ hl = {
   dispatch = function(r)
     assert(r.monitor == target)
     if fail then return {ok = false, error = 'move failed'} end
+    transient.id, transient.monitor = nil, nil
     r.workspace.monitor = active
     return {ok = true}
   end,

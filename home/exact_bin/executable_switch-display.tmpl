@@ -26,20 +26,33 @@ esac
 
 # shellcheck source=utils.sh
 source -p ~/bin utils.sh || exit 1
-exec 9<"$0" || exit 1
-flock --nonblock 9 || emit f 'Display switch already in progress' 1
+TARGET=${1#--}
+
+log() {
+    logger -t switch-display -- "pid=$$ target=$TARGET $1" || emit w "$1"
+}
+
+fail() {
+    log "failed: $1"
+    timeout 2s notify-send -u critical 'Display switch failed' "$TARGET: $1" || :
+    emit f "$1" 1
+}
+
+log 'starting'
+exec 9<"$0" || fail 'Cannot open switch lock'
+flock --nonblock 9 || fail 'Display switch already in progress'
 
 INSTANCE=$HYPRLAND_INSTANCE_SIGNATURE
 if [[ -z $INSTANCE ]]; then
-    INSTANCES=$(hyprctl instances -j) || emit f 'Cannot list Hyprland sessions' 1
-    INSTANCE=$(jq -er 'select(length == 1) | .[0].instance | strings | select(length > 0)' <<<"$INSTANCES") || emit f 'Expected one Hyprland session' 1
+    INSTANCES=$(hyprctl instances -j) || fail 'Cannot list Hyprland sessions'
+    INSTANCE=$(jq -er 'select(length == 1) | .[0].instance | strings | select(length > 0)' <<<"$INSTANCES") || fail 'Expected one Hyprland session'
 fi
 HYPR=(hyprctl -i "$INSTANCE")
 
 # Hyprland Lua IPC; only fixed selectors and validated DRM connector names enter the code.
 hypr-lua() {
     local reply
-    reply=$("${HYPR[@]}" eval "$1") && [[ $reply == ok ]] || emit f "Hyprland: $reply" 1
+    reply=$("${HYPR[@]}" eval "$1") && [[ $reply == ok ]] || fail "Hyprland: $reply"
 }
 
 read-outputs() {
@@ -53,20 +66,25 @@ read-outputs() {
 }
 
 wait-output() {
-    local attempt
+    local attempt stable=0
     for ((attempt = 0; attempt < 20; attempt++)); do
         read-outputs || return 1
-        jq -e --arg target "$TARGET" --arg source "$SOURCE" --argjson exclusive "$1" '
+        if jq -e --arg target "$TARGET" --arg source "$SOURCE" --argjson exclusive "$1" '
             .[$target].disabled == false and ($exclusive == false or .[$source] == null or .[$source].disabled == true)
-        ' <<<"$OUTPUTS" >/dev/null && return 0
-        sleep 0.1
+        ' <<<"$OUTPUTS" >/dev/null; then
+            [[ $1 == false || $stable == 1 ]] && return 0
+            stable=1
+            sleep 0.5
+        else
+            stable=0
+            sleep 0.15
+        fi
     done
     return 1
 }
 
 DP='desc:Dell Inc. AW2725D'
 KVM='desc:ASUSTek COMPUTER INC ROG PG248Q'
-TARGET=${1#--}
 if [[ $TARGET == kvm ]]; then
     SOURCE=dp
     BIND=$KVM
@@ -79,38 +97,64 @@ else
     DISABLE=$KVM
 fi
 
-read-outputs || emit f 'Cannot identify displays' 1
+DDC=(timeout -k 1s 4s ddcutil --model AW2725D)
+input-selected() {
+    local reply
+    reply=$(LC_ALL=C "${DDC[@]}" getvcp 60) && [[ ${reply,,} == *"(sl=$INPUT)" ]]
+}
+
+# The Dell does not support setvcp verification for input selection.
+select-input() {
+    local attempt poll
+    input-selected && return 0
+    for attempt in 1 2; do
+        log "selecting Dell input $INPUT attempt=$attempt"
+        wait-output false || return 1
+        "${DDC[@]}" --noverify setvcp 60 "$INPUT" || log 'DDC write failed; checking input'
+        for ((poll = 0; poll < 3; poll++)); do
+            sleep 0.5
+            input-selected && return 0
+        done
+    done
+    return 1
+}
+
+read-outputs || fail 'Cannot identify displays'
 DISABLED=$(jq -er --arg target "$TARGET" '.[$target].disabled | booleans | tostring' <<<"$OUTPUTS") ||
-    emit f "No matching $TARGET display connected" 1
+    fail "No matching $TARGET display connected"
 # A reload must not disable the new input if workspace migration fails.
 hypr-lua "hl.env('INFINITY_DISPLAY', '')"
 if [[ $DISABLED == true ]]; then
     hypr-lua "hl.monitor({ output = '$BIND', mode = '$MODE', disabled = false, position = 'auto', scale = 1 })"
-    wait-output false || emit f "Could not enable $TARGET; leaving other outputs on" 1
+    wait-output false || fail "Could not enable $TARGET; leaving other outputs on"
 fi
 
-# Both video paths must be live while the Dell switches inputs over DDC/CI.
-if jq -e '.dp.disabled == false' <<<"$OUTPUTS" >/dev/null; then
-    ddcutil --model AW2725D --verify setvcp 60 "$INPUT" || emit f 'Dell input switch failed; leaving outputs on' 1
-fi
-read-outputs || emit f 'Cannot recheck displays' 1
-TO=$(jq -er --arg target "$TARGET" '.[$target] | select(.disabled == false) | .name' <<<"$OUTPUTS") ||
-    emit f 'Target no longer active' 1
-FROM=$(jq -r --arg source "$SOURCE" '.[$source] | select(.disabled == false) | .name' <<<"$OUTPUTS") || exit 1
-hypr-lua "
+for PASS in 1 2; do
+    select-input || fail "Cannot confirm Dell input $INPUT; leaving outputs on"
+    wait-output false || fail 'Target did not settle after input selection'
+    TO=$(jq -er --arg target "$TARGET" '.[$target] | select(.disabled == false) | .name' <<<"$OUTPUTS") ||
+        fail 'Target no longer active'
+    FROM=$(jq -r --arg source "$SOURCE" '.[$source] | select(.disabled == false) | .name' <<<"$OUTPUTS") || fail 'Cannot identify source'
+    log "verified input=$INPUT; moving workspaces from=${FROM:-none} to=$TO"
+    hypr-lua "
 {{- if eq .monitorProfile "alienware" }}
-    local external = require('custom.rules')('$BIND')
+        local external = require('custom.rules')('$BIND')
 {{- else }}
-    local external = {}
+        local external = {}
 {{- end }}
-    for _, w in ipairs(hl.get_workspaces()) do
-        if w.id > 0 and w.monitor and w.monitor.name ~= '$TO' and (external[w.id] or w.monitor.name == '$FROM') then
-            local result = hl.dispatch(hl.dsp.workspace.move({ workspace = w, monitor = '$TO' }))
-            assert(result.ok, result.error)
+        for _, w in ipairs(hl.get_workspaces()) do
+            local id, monitor = w.id, w.monitor
+            if id and id > 0 and monitor and monitor.name ~= '$TO' and (external[id] or monitor.name == '$FROM') then
+                local result = hl.dispatch(hl.dsp.workspace.move({ workspace = w, monitor = '$TO' }))
+                assert(result.ok, result.error)
+            end
         end
-    end
-    hl.env('INFINITY_DISPLAY', '$TARGET')
-    if '$FROM' ~= '' then hl.monitor({ output = '$DISABLE', disabled = true }) end"
-wait-output true || emit f 'Hyprland did not complete the display switch' 1
+        if '$FROM' ~= '' then hl.monitor({ output = '$DISABLE', disabled = true }) end"
+    wait-output true && break
+    [[ $PASS == 1 ]] || fail 'Hyprland did not complete the display switch'
+    log 'outputs did not settle; rechecking input and retrying'
+done
+hypr-lua "hl.env('INFINITY_DISPLAY', '$TARGET')"
+log "complete output=$TO input=$INPUT"
 {{- end -}}
 {{/* vim: filetype=sh.gotmpl */ -}}
