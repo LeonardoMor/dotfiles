@@ -1,0 +1,11 @@
+{{- if and (eq .chezmoi.os "linux") (eq .chezmoi.hostname "infinity") -}}
+[Unit]
+ConditionEnvironment=XDG_CURRENT_DESKTOP=Hyprland
+
+[Service]
+ExecStart=
+ExecStart=/usr/bin/prime-run /usr/bin/steam -silent
+{{/*
+vim: filetype=gotmpl
+*/}}
+{{- end -}}
