@@ -42,26 +42,34 @@ class CometDisplayTests(unittest.TestCase):
             edid.unlink()
             self.assertEqual(select(hdmi + dp, drm)[0], 'HDMI-A-1')
 
-    def test_pbz_wayland_monitor(self):
-        config = HOME / 'dot_config/scopebuddy/AppID/4115450.conf'
+    def test_scopebuddy_wayland_monitor(self):
+        config = HOME / 'dot_config/scopebuddy'
         probe = '''
-            hyprctl() { [[ $* == '-j monitors' ]] && printf '%s' "$outputs"; }
+            hyprctl() { [[ $* == '-j monitors' && -n $outputs ]] && printf '%s' "$outputs"; }
             source "$1"
             printenv WAYLANDDRV_PRIMARY_MONITOR || true
         '''
         panel = dict(name='eDP-1', disabled=False, dpmsStatus=True, hardwareDetails={'backend': 'drm'})
         dp = dict(panel, name='DP-5')
         hdmi = dict(panel, name='HDMI-A-1')
-        for outputs, gaming, expected in [
-            ([panel, dict(hdmi, disabled=True), dp], '0', 'DP-5'),
-            ([dict(dp, dpmsStatus=False), hdmi, dict(dp, name='DP-3')], '0', 'HDMI-A-1'),
-            ([panel, dict(dp, name='HEADLESS-1', hardwareDetails={'backend': 'headless'})], '0', ''),
-            ([dp], '1', ''),
+        for outputs, gaming, overrides, expected in [
+            ([panel, dict(hdmi, disabled=True), dp], '0', {}, 'DP-5\n'),
+            ([dict(dp, dpmsStatus=False), hdmi, dict(dp, name='DP-3')], '0', {}, 'HDMI-A-1\n'),
+            ([panel, dict(dp, name='HEADLESS-1', hardwareDetails={'backend': 'headless'})], '0', {}, ''),
+            ([dp], '1', {}, ''),
+            ([dp], '0', {'WAYLANDDRV_PRIMARY_MONITOR': 'DP-9'}, 'DP-9\n'),
+            ([dp], '0', {'PROTON_WAYLAND_MONITOR': 'DP-9'}, ''),
+            ([dp], '0', {'WAYLANDDRV_PRIMARY_MONITOR': ''}, '\n'),
+            ([dp], '0', {'PROTON_WAYLAND_MONITOR': ''}, ''),
+            (None, '0', {}, ''),
         ]:
             with self.subTest(outputs=outputs, gaming=gaming):
-                result = subprocess.check_output(['bash', '-eo', 'pipefail', '-c', probe, 'bash', config],
-                                                 env={'outputs': json.dumps(outputs), 'SCB_GAMEMODE': gaming}, text=True)
-                self.assertEqual(result.strip(), expected)
+                entry = 'gamemode.conf' if gaming == '1' else 'noscope.conf'
+                env = {'outputs': json.dumps(outputs) if outputs is not None else '',
+                       'SCB_GAMEMODE': gaming, 'SCB_CONFIGDIR': str(config), **overrides}
+                result = subprocess.check_output(['bash', '-eo', 'pipefail', '-c', probe, 'bash', config / entry],
+                                                 env=env, text=True)
+                self.assertEqual(result, expected)
 
     def test_display_bindings_and_host_guard(self):
         binds = 'dot_config/hypr/exact_custom/binds.lua.tmpl'
