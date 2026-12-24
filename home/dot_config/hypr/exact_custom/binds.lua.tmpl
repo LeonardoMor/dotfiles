@@ -31,6 +31,14 @@ hl.bind('SUPER + G', launch_or_focus('steam'), { description = 'Steam' })
 hl.bind('SUPER + CTRL + ALT + B', launch_or_focus('vivaldi-stable', 'vivaldi'), { description = 'Vivaldi Browser' })
 hl.bind('SUPER + CTRL + ALT + D', launch_or_focus('discord'), { description = 'Discord' })
 
+local quick_access = hl.bind('CTRL + SHIFT + space', hl.dsp.exec_cmd('1password --quick-access'), { description = '1Password Quick Access' })
+local function update_quick_access(window)
+  -- Disable the bind itself so games receive Space with both modifiers held.
+  quick_access:set_enabled(not window or window.content_type ~= 'game')
+end
+hl.on('window.active', update_quick_access)
+hl.on('config.reloaded', function() update_quick_access(hl.get_active_window()) end)
+
 hl.bind('SUPER + Z', hl.dsp.workspace.toggle_special('first'), { description = 'Toggle first special workspace' })
 hl.bind('SUPER + SHIFT + Z', hl.dsp.window.move({ workspace = 'special:first', follow = false }), { description = 'Move to first special workspace' })
 
