@@ -8,16 +8,23 @@ BINDS = Path(__file__).resolve().parents[1] / 'home/dot_config/hypr/exact_custom
 
 
 class LaunchOrFocusTests(unittest.TestCase):
-    def test_cycle_across_workspaces_despite_stacking_changes(self):
+    def test_game_aware_quick_access_and_window_cycling(self):
         with tempfile.TemporaryDirectory() as source:
             binds = subprocess.check_output([
                 'chezmoi', '--config', '/dev/null', '--config-format', 'toml', '--source', source,
                 'execute-template', '--file', str(BINDS),
             ], text=True)
         subprocess.run(['lua', '-'], text=True, check=True, input='''
-local shortcuts, windows, calls = {}, {}, {}
+local shortcuts, windows, calls, events = {}, {}, {}, {}
+local active = { content_type = 'game' }
+local enabled = {}
 hl = {
-  bind = function(key, action) shortcuts[key] = action end,
+  bind = function(key, action)
+    shortcuts[key], enabled[key] = action, true
+    return { set_enabled = function(_, value) enabled[key] = value end }
+  end,
+  on = function(event, callback) events[event] = callback end,
+  get_active_window = function() return active end,
   get_windows = function() return windows end,
   dispatch = function(action) table.insert(calls, action) end,
   dsp = {
@@ -28,6 +35,20 @@ hl = {
   },
 }
 ''' + binds + '''
+local quick = 'CTRL + SHIFT + space'
+assert(shortcuts[quick] == '1password --quick-access', 'missing Quick Access binding')
+events['config.reloaded']()
+assert(enabled[quick] == false)
+active = { content_type = 'none' }
+events['window.active'](active)
+assert(enabled[quick] == true)
+active = { content_type = 'game' }
+events['window.active'](active)
+assert(enabled[quick] == false and enabled['SUPER + G'])
+active = nil
+events['window.active'](nil)
+assert(enabled[quick] == true)
+
 local function press(key, expected)
   calls = {}
   shortcuts[key]()
