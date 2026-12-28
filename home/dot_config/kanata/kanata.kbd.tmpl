@@ -1,15 +1,9 @@
 (defcfg
   process-unmapped-keys yes
 {{- if eq .chezmoi.os "linux" }}
-  linux-dev-names-exclude ("neru-keyboard-proxy" "neru-pointer-proxy" "neru-keyboard")
+  linux-dev-names-exclude ("neru-keyboard-proxy" "neru-pointer-proxy" "neru-keyboard"{{ if eq .chezmoi.hostname "infinity" }} "libvirtualhid Keyboard"{{ end }})
 {{- if eq .chezmoi.hostname "infinity" }}
-  linux-dev (
-    /dev/input/iquinix-mg75-bt1-kbd
-    /dev/input/by-path/platform-i8042-serio-0-event-kbd
-    /dev/input/by-id/usb-DELL_Technologies_Keyboard-event-kbd
-    /dev/input/by-id/usb-Keychron_Keychron_Q3_Pro-event-kbd
-    /dev/input/by-id/usb-Keychron_Keychron_Q3_Pro-if02-event-kbd
-  )
+  linux-device-detect-mode keyboard-only
 {{- end }}
 {{- end }}
 )

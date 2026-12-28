@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Wait for Kanata's literal linux-dev list before starting Neru."""
+"""Wait for Kanata to register connected typing keyboards before starting Neru."""
 
 import os
 from pathlib import Path
@@ -9,22 +9,36 @@ import sys
 import time
 
 
+SYS_INPUT = Path('/sys/class/input')
+DEV_INPUT = Path('/dev/input')
+
+
+def keyboards(excluded):
+    for event in SYS_INPUT.glob('event*'):
+        device = event / 'device'
+        node = DEV_INPUT / event.name
+        try:
+            if not node.exists() or (device / 'name').read_text().strip() in excluded:
+                continue
+            # sysfs prints the low word last. Require KEY_A, not just media keys;
+            # Kanata keyboard-only excludes devices advertising REL_X.
+            caps = device / 'capabilities'
+            keys = int((caps / 'key').read_text().split()[-1], 16)
+            rel = int((caps / 'rel').read_text().split()[-1], 16)
+            if keys & (1 << 30) and not rel & 1:
+                yield str(node)
+        except FileNotFoundError:
+            continue  # Disconnected during discovery.
+
+
 def wait_ready(pid, config, timeout=10):
-    # shortcut: literal linux-dev paths only; update if the config starts using variables.
-    match = re.search(r'\blinux-dev\s+\(([^()]*)\)', Path(config).read_text())
+    match = re.search(r'\blinux-dev-names-exclude\s+\(([^()]*)\)', Path(config).read_text())
     if not match:
-        raise ValueError('Kanata readiness requires an explicit linux-dev list')
-    paths = [Path(path) for path in shlex.split(match[1])]
+        raise ValueError('Missing Kanata device exclusions')
+    excluded = {'kanata', *shlex.split(match[1])}
     deadline = time.monotonic() + timeout
     while True:
-        devices = set()
-        for path in paths:
-            try:
-                devices.add(str(path.resolve(strict=True)))
-            except FileNotFoundError:
-                continue
-        if not devices:
-            raise ValueError('No configured Kanata keyboards are connected')
+        devices = set(keyboards(excluded))
         registered = set()
         # Kanata adds a device to epoll only after its grab/ungrab/grab sequence succeeds.
         for info in Path(f'/proc/{pid}/fdinfo').iterdir():
@@ -33,10 +47,12 @@ def wait_ready(pid, config, timeout=10):
                     registered.add(os.readlink(f'/proc/{pid}/fd/{fd}'))
             except FileNotFoundError:
                 continue
-        if devices <= registered:
+        if devices and devices <= registered:
             return
         if time.monotonic() >= deadline:
-            raise TimeoutError(f'Kanata did not register configured keyboards: {sorted(devices - registered)}')
+            if not devices:
+                raise TimeoutError('No typing keyboards detected')
+            raise TimeoutError(f'Kanata did not register keyboards: {sorted(devices - registered)}')
         time.sleep(0.1)
 
 
