@@ -8,6 +8,9 @@
 # General settings
 # See https://github.com/y3owk1n/neru/blob/main/docs/CONFIGURATION.md#general-settings
 [general]
+{{- if and (eq .chezmoi.os "linux") (eq .chezmoi.hostname "infinity") }}
+primary_modifier = { linux = "Super" }
+{{- end }}
 excluded_apps = [] # Bundle IDs to ignore (e.g. "com.apple.Terminal")
 kb_layout_to_use = "" # Force a keyboard layout InputSourceID (empty = auto)
 passthrough_unbounded_keys = false # Let unbound Cmd/Ctrl/Alt shortcuts reach macOS
