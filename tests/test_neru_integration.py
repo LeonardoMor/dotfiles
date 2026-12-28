@@ -165,6 +165,19 @@ game-performance() {
 
 
 class NeruInstallerTests(unittest.TestCase):
+    def test_kanata_handoff(self):
+        units = ROOT / 'home/dot_config/systemd/user'
+        kanata = (units / 'kanata.service').read_text()
+        self.assertNotIn('ExecStartPost=', kanata)
+        neru = (units / 'neru.service.d/20-kanata.conf.tmpl').read_text()
+        for setting in ('Requires', 'After', 'PartOf'):
+            self.assertIn(f'{setting}=kanata.service', neru.splitlines())
+        config = (ROOT / 'home/dot_config/kanata/kanata.kbd.tmpl').read_text()
+        self.assertNotIn('linux-dev (', config)
+        self.assertIn('linux-device-detect-mode keyboard-only', config)
+        for name in ('neru-keyboard-proxy', 'neru-pointer-proxy', 'neru-keyboard', 'libvirtualhid Keyboard'):
+            self.assertIn(f'"{name}"', config)
+
     def test_run_once_after_script_installs_neru_service(self):
         self.assertTrue(NERU_INSTALLER.exists(), 'Missing Neru run_once_after installer')
         result = subprocess.run(
