@@ -48,6 +48,7 @@ hl.bind('SUPER + SHIFT + D', hl.dsp.exec_cmd('dms ipc call notifications toggleD
 hl.bind('CTRL + ALT + space', hl.dsp.exec_cmd('switch-layout'), { description = 'Switch keyboard layout' })
 hl.bind('SUPER + SHIFT + A', hl.dsp.exec_cmd('dms ipc call audio cycleoutput'), { description = 'Switch audio output' })
 {{ if and (eq .chezmoi.os "linux") (eq .chezmoi.hostname "infinity") }}
+hl.bind('SUPER + period', hl.dsp.exec_cmd('dms ipc call emojiPicker toggle'), { description = 'Toggle emoji picker' })
 hl.bind('SUPER + ALT + K', hl.dsp.exec_cmd('~/bin/switch-display --kvm'), { description = 'Use Comet X (HDMI 2)' })
 hl.bind('SUPER + ALT + D', hl.dsp.exec_cmd('~/bin/switch-display --dp'), { description = 'Use direct DisplayPort' })
 {{ end -}}
