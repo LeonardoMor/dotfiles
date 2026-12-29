@@ -285,9 +285,10 @@ packages = [
   "android-tools",
   "shellcheck",
   "plezy",
-  "neru-bin",
+  "neru-git",
   "tesseract-data-eng",
   "vivaldi",
+  "plex-htpc",
 ]
 
 [npm]
