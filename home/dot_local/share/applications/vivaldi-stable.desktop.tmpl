@@ -1,0 +1,7 @@
+{{- $desktop := "/usr/share/applications/vivaldi-stable.desktop" -}}
+{{- if stat $desktop -}}
+{{ regexReplaceAll `(?m)^Exec=/usr/bin/vivaldi-stable\b` (include $desktop) "Exec=/usr/bin/env ACCESSIBILITY_ENABLED=1 /usr/bin/vivaldi-stable" -}}
+{{- end -}}
+{{/*
+vim: filetype=gotmpl
+*/ -}}

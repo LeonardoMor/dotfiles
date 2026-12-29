@@ -8,6 +8,10 @@
 .config/tmux/plugins
 .ssh/known_hosts*
 
+{{- if ne .chezmoi.hostname "infinity" }}
+.local/share/applications/vivaldi-stable.desktop
+{{- end }}
+
 {{- if ne .chezmoi.hostname .workHost }}
 .copilot
 Library/Services/note_case.workflow
